@@ -1,0 +1,57 @@
+'use strict';
+
+const { JSDOM } = require('jsdom');
+const fs = require('fs'); // <--- THIS IS THE FIX
+const path = require('path');
+
+const FILE_NAME = 'htmlAuditor.js';
+const AXE_PATH = path.join(__dirname, 'axe.min.js');
+
+/**
+ * Runs axe-core on a standard HTML string.
+ * This version is corrected to properly import the 'fs' module.
+ * @param {string} text The HTML content to audit.
+ * @param {string} fileName The name of the file being audited.
+ * @returns {Promise<object>} A promise resolving with the axe-core results.
+ */
+async function runAxeOnHtml(text, fileName) {
+    console.log(`[${FILE_NAME}] Starting Axe audit for file: ${fileName}`);
+
+    try {
+        const sanitizedText = text.replace(/<!--[\s\S]*?-->/g, '');
+        const dom = new JSDOM(sanitizedText, { runScripts: 'dangerously', resources: 'usable' });
+
+        if (!fs.existsSync(AXE_PATH)) {
+            const errorMessage = `axe.min.js not found at ${AXE_PATH}. Please ensure it is in the same directory as htmlAuditor.js.`;
+            console.error(`[${FILE_NAME}] ${errorMessage}`);
+            // Return empty violations if axe script is missing
+            return { violations: [] };
+        }
+
+        const axeScript = fs.readFileSync(AXE_PATH, 'utf8');
+        dom.window.eval(axeScript);
+
+        if (!dom.window.axe) {
+            throw new Error('axe-core failed to initialize in JSDOM. Ensure axe.min.js is valid.');
+        }
+
+        console.log(`[${FILE_NAME}] axe-core initialized. Running audit...`);
+        const results = await dom.window.axe.run(dom.window.document, {
+            reporter: 'v2',
+            rules: {
+                'region': { enabled: false },
+                'color-contrast': { enabled: false}
+                
+            }
+        });
+
+        console.log(`[${FILE_NAME}] Axe audit completed. Found ${results.violations.length} violation(s).`);
+        return results;
+
+    } catch (error) {
+        console.error(`[${FILE_NAME}] An error occurred during the Axe audit for ${fileName}.`, error.message);
+        throw error;
+    }
+}
+
+module.exports = { runAxeOnHtml };

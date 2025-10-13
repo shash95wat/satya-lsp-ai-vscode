@@ -1,0 +1,11 @@
+{
+    "name": "a11y-linter-client",
+    "description": "The VS Code client for the accessibility linter.",
+    "version": "1.0.0",
+    "engines": {
+        "vscode": "^1.63.0"
+    },
+    "dependencies": {
+        "vscode-languageclient": "^9.0.1"
+    }
+}

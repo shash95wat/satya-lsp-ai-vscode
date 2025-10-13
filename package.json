@@ -1,0 +1,28 @@
+{
+    "name": "satya-a11y-linter-lsp",
+    "displayName": "Satya A11y Linter (LSP)",
+    "description": "IDE-agnostic accessibility linter using the Language Server Protocol.",
+    "version": "1.0.0",
+    "publisher": "shash95wat",
+    "engines": {
+        "vscode": "^1.63.0"
+    },
+    "activationEvents": [
+        "onLanguage:html",
+        "onLanguage:javascript",
+        "onLanguage:javascriptreact",
+        "onLanguage:typescriptreact"
+    ],
+    "main": "./client/src/extension.js",
+    "workspaces": [
+        "client",
+        "server"
+    ],
+    "scripts": {
+        "install-all": "npm install"
+    },
+    "devDependencies": {
+        "@types/vscode": "^1.63.0"
+    }
+}
+
