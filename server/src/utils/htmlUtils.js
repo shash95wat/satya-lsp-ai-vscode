@@ -1,3 +1,4 @@
+'use strict';
 // A consistent file name for logging
 const FILE_NAME = 'htmlUtils.js';
 

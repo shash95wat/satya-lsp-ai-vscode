@@ -26,20 +26,24 @@ async function activate(context) {
     console.log(`${CLIENT_LOG_PREFIX} Activating Satya A11y extension...`);
 
     // --- 1. Define Server Path ---
-    // The server is implemented in Node.js
     const serverModule = context.asAbsolutePath(
         path.join('server', 'src', 'server.js')
     );
     console.log(`${CLIENT_LOG_PREFIX} Resolved server module path: ${serverModule}`);
 
     // --- 2. Define Server Options ---
+    // NOTE: --no-warnings / --no-deprecation often helps older libraries used by JSDOM/Axe-Core run in modern Node.
+    const runOptions = { execArgv: ['--no-warnings', '--no-deprecation'] };
+    
     // --inspect=6009: runs the server in Node's Inspector mode so VS Code can attach to the server for debugging
-    const debugOptions = { execArgv: ['--nolazy', '--inspect=6009'] };
+    const debugOptions = { execArgv: ['--nolazy', '--inspect=6009', '--no-warnings', '--no-deprecation'] }; 
 
     // If the extension is launched in debug mode then the debug server options are used
     // Otherwise the run options are used
     const serverOptions = {
-        run: { module: serverModule, transport: TransportKind.ipc },
+        // Apply run options to the production launch
+        run: { module: serverModule, transport: TransportKind.ipc, options: runOptions }, 
+        // Apply debug options to the debug launch
         debug: {
             module: serverModule,
             transport: TransportKind.ipc,
@@ -73,7 +77,7 @@ async function activate(context) {
     console.log(`${CLIENT_LOG_PREFIX} Instantiating new LanguageClient...`);
     client = new LanguageClient(
         'satyaA11yLinter',      // ID of the client
-        'Satya A11y Linter',    // Name of the client (for UI)
+        'Satya A11y Linter',   // Name of the client (for UI)
         serverOptions,
         clientOptions
     );
@@ -88,7 +92,7 @@ async function activate(context) {
         console.error(`${CLIENT_LOG_PREFIX} FAILED to start the language client:`, error);
         window.showErrorMessage('Satya A11y Linter failed to start. Please check the logs.');
     }
-     console.log(`${CLIENT_LOG_PREFIX} ================================================`);
+    console.log(`${CLIENT_LOG_PREFIX} ================================================`);
 }
 
 /**

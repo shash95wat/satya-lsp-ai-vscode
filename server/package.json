@@ -14,7 +14,7 @@
         "@babel/types": "^7.24.7",
         "axe-core": "^4.9.1",
         "eslint": "^8.57.0",
-        "jsdom": "^24.0.0",
+        "jsdom": "^22.1.0",
         "svelte": "^4.2.15",
         "typescript": "^5.4.5",
         "vscode-languageserver": "^9.0.1",
