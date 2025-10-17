@@ -1,6 +1,7 @@
 'use strict';
 
-// The debugger line should still be removed or commented out!
+// The debugger will pause here if you have a debugger attached.
+// To use, run your server with 'node --inspect server.js' and attach a debugger.
 
 // --- BOOTSTRAP ---
 console.log('--------------------------------------------------');
@@ -14,48 +15,111 @@ const {
     DiagnosticSeverity,
     ProposedFeatures,
     TextDocumentSyncKind,
-} = require('vscode-languageserver/node');
+} = require('vscode-languageserver/node.js');
 
 const { TextDocument } = require('vscode-languageserver-textdocument');
+
+// Assuming these paths are correct relative to server.js
 const { runFullA11yAudit } = require('./utils/auditUtils');
 const { findElementPosition } = require('./utils/positionFinder');
 
 // --- AI FIX IMPORTS ---
-// NOTE: Adjust the path if your structure is different (e.g., just './codeActionProvider')
-const { provideCodeActions, resolveCodeAction } = require('./providers/codeActionProvider'); 
+// IMPORTANT: We use the most common path fix. If this still fails,
+// check your file structure and adjust the '../ollamaService/ollamaService' path.
+const { generateFix } = require('./ollamaService/ollamaService'); 
+const { provideCodeActions, resolveCodeAction } = require('./providers/codeActionProvider');
+
+// --- COMMAND CONSTANT ---
+const OLLAMA_REGENERATE_COMMAND = 'satyaA11yLinter.runOllamaFix';
 
 
 console.log(`[${FILE_NAME}] BOOT: All required modules loaded successfully.`);
 
 // --- INITIALIZATION ---
+
+// Create a connection for the server, using Node's IPC as a transport.
 const connection = createConnection(ProposedFeatures.all);
+
+// Create a simple text document manager.
 const documents = new TextDocuments(TextDocument);
 
 connection.onInitialize((params) => {
     console.log(`[${FILE_NAME}] EVENT: onInitialize - Client has connected.`);
-    
+
     return {
         capabilities: {
             textDocumentSync: TextDocumentSyncKind.Incremental,
             
-            // ENABLE CODE ACTION PROVIDER
+            // ----------------------------------------------------
+            // ENABLE CODE ACTION PROVIDER (Quick Fixes)
+            // ----------------------------------------------------
             codeActionProvider: {
                 resolveProvider: true, 
                 codeActionKinds: ['quickfix']
+            },
+            // ----------------------------------------------------
+            // NEW: Command Execution Provider for Ollama Regeneration
+            // ----------------------------------------------------
+            executeCommandProvider: {
+                commands: [OLLAMA_REGENERATE_COMMAND]
             }
         }
     };
 });
 
 // --- CODE ACTION REGISTRATION ---
+
 connection.onCodeAction(params => provideCodeActions(params, documents, connection));
 connection.onCodeActionResolve(action => resolveCodeAction(action, documents, connection));
 
+// --- OLLAMA REGENERATE COMMAND HANDLER ---
+
+/**
+ * Handles the client-side command request to regenerate a fix using Ollama.
+ * This is triggered by the "Regenerate" button in the client's Webview.
+ * @param {import('vscode-languageserver').ExecuteCommandParams} params
+ * @returns {Promise<string | null>} The fixed code as a string, or null on failure.
+ */
+connection.onExecuteCommand(async (params) => {
+    if (params.command === OLLAMA_REGENERATE_COMMAND) {
+        console.log(`[${FILE_NAME}] COMMAND: Received Regeneration request for ${OLLAMA_REGENERATE_COMMAND}.`);
+        
+        // Arguments from the client are packed into the first element of the array
+        const { codeContext, diagnosticMessage } = params.arguments[0];
+        
+        try {
+            // Note: Since we don't have the TextDocument object here, we pass the raw code string.
+            // Your generateFix function must be structured to accept the raw code string as its first argument
+            // when it's called from this command handler.
+            const fixResult = await generateFix(codeContext, {
+                message: diagnosticMessage,
+            }); 
+
+            const fixedText = fixResult?.fixedText?.trim();
+
+            if (fixedText) {
+                console.log(`[${FILE_NAME}] COMMAND: Ollama fix generated successfully.`);
+                return fixedText; // Return the fixed code string
+            } else {
+                throw new Error("Ollama returned an empty fix.");
+            }
+        } catch (error) {
+            console.error(`[${FILE_NAME}] COMMAND ERROR: Failed to regenerate fix: ${error.message}`);
+            // Return an error message as a string to the client
+            return `Error: Failed to get fix from Ollama: ${error.message}`;
+        }
+    }
+    return null;
+});
+
 
 // --- DOCUMENT VALIDATION LOGIC ---
+
+// The content of a text document has changed. 
 documents.onDidChangeContent(change => {
     console.log(`[${FILE_NAME}] EVENT: onDidChangeContent - Document changed: ${change.document.uri}`);
-    validateTextDocument(change.document);
+    // Delay validation slightly to prevent overloading on rapid typing
+    setTimeout(() => validateTextDocument(change.document), 300); 
 });
 
 /**
@@ -74,6 +138,8 @@ async function validateTextDocument(textDocument) {
 
         if (auditResults && auditResults.violations) {
             for (const violation of auditResults.violations) {
+                if (!violation.nodes || violation.nodes.length === 0) continue;
+
                 for (const node of violation.nodes) {
                     const position = findElementPosition(textDocument, text, node, violation, languageId);
 
@@ -82,23 +148,29 @@ async function validateTextDocument(textDocument) {
                             severity: mapSeverityToLSP(violation.impact),
                             range: position.range,
                             message: `${violation.help} (rule: ${violation.id})`,
-                            source: 'Satya a11y-checker', // <-- CRITICAL: THIS MUST MATCH codeActionProvider.js
+                            source: 'Satya a11y-checker',
                             code: violation.id
                         };
                         diagnostics.push(diagnostic);
                     }
                 }
             }
-        } 
+        }
     } catch (error) {
         console.error(`[${FILE_NAME}] FATAL ERROR during validation for ${uri}: ${error.message}\n${error.stack}`);
-        connection.window.showErrorMessage(`An unexpected error occurred: ${error.message}`);
+        connection.window.showErrorMessage(`An unexpected error occurred in the Satya A11y extension: ${error.message}`);
     }
 
+    // Send the computed diagnostics to VSCode.
     connection.sendDiagnostics({ uri: uri, diagnostics });
 }
 
-// ... (mapSeverityToLSP function remains the same) ...
+/**
+ * Maps the impact level from the audit tool (e.g., axe-core) to the
+ * diagnostic severity level used by the Language Server Protocol.
+ * @param {string} impact The impact level ('critical', 'serious', 'moderate', 'minor').
+ * @returns {DiagnosticSeverity} The corresponding LSP severity.
+ */
 function mapSeverityToLSP(impact) {
     switch (impact) {
         case 'critical':
@@ -114,11 +186,16 @@ function mapSeverityToLSP(impact) {
 }
 
 // --- SERVER LISTEN ---
+
+// Make the text document manager listen on the connection
 documents.listen(connection);
+
+// Listen on the connection
 connection.listen();
 
 console.log(`[${FILE_NAME}] BOOT: Server is fully initialized and now listening for connections.`);
 console.log('--------------------------------------------------');
+
 
 // // 'use strict';
 

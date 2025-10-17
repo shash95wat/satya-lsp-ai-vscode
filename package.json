@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "publisher": "shash95wat",
     "engines": {
-        "vscode": "^1.63.0"
+        "vscode": "^1.80.0"
     },
     "activationEvents": [
         "onLanguage:html",
@@ -27,6 +27,39 @@
     "dependencies": {
         "axe-core": "^4.11.0",
         "jsdom": "^27.0.0",
+        "node-fetch": "^2.7.0",
         "nwsapi": "^2.2.22"
+    },
+    "contributes": {
+        "commands": [
+            {
+                "command": "satyaA11yLinter.previewAndApplyFix",
+                "title": "Interactive: Preview and Apply AI Fix",
+                "category": "Satya A11y"
+            }
+        ],
+        "configuration": {
+            "title": "Satya A11y AI Model Settings",
+            "properties": {
+                "satyaA11y.useGemini": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "If enabled, uses the external Gemini API for fix suggestions (Requires API Key). If disabled, uses the local Ollama service.",
+                    "scope": "resource"
+                },
+                "satyaA11y.geminiApiKey": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Your Gemini API Key.",
+                    "scope": "resource"
+                },
+                "satyaA11y.geminiApiEndpoint": {
+                    "type": "string",
+                    "default": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=",
+                    "description": "The full Gemini endpoint URL (including model name, excluding key).",
+                    "scope": "resource"
+                }
+            }
+        }
     }
 }
