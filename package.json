@@ -1,6 +1,10 @@
 {
     "name": "satya-a11y-linter-lsp",
     "displayName": "Satya A11y Linter (LSP)",
+    "repository": {
+    "type": "git",
+    "url": "https://github.com/shash95wat/satya-lsp-AI-v2" 
+  },
     "description": "IDE-agnostic accessibility linter using the Language Server Protocol.",
     "version": "1.0.0",
     "publisher": "shash95wat",
@@ -11,7 +15,8 @@
         "onLanguage:html",
         "onLanguage:javascript",
         "onLanguage:javascriptreact",
-        "onLanguage:typescriptreact"
+        "onLanguage:typescriptreact",
+        "onCommand:satyaA11yLinter.openDashboard" 
     ],
     "main": "./client/src/extension.js",
     "workspaces": [
@@ -26,7 +31,7 @@
     },
     "dependencies": {
         "axe-core": "^4.11.0",
-        "jsdom": "^27.0.0",
+        
         "node-fetch": "^2.7.0",
         "nwsapi": "^2.2.22"
     },
@@ -36,15 +41,24 @@
                 "command": "satyaA11yLinter.previewAndApplyFix",
                 "title": "Interactive: Preview and Apply AI Fix",
                 "category": "Satya A11y"
+            },
+            {
+                "command": "satyaA11yLinter.openDashboard",
+                "title": "Open Accessibility Dashboard",
+                "category": "Satya A11y"
             }
         ],
         "configuration": {
             "title": "Satya A11y AI Model Settings",
-            "properties": {
-                "satyaA11y.useGemini": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "If enabled, uses the external Gemini API for fix suggestions (Requires API Key). If disabled, uses the local Ollama service.",
+            "properties": {            
+                "satyaA11y.modelProvider": {
+                    "type": "string",
+                    "enum": [
+                        "ollama",
+                        "gemini"
+                    ],
+                    "default": "ollama",
+                    "description": "Select the AI service for fix suggestions. 'ollama' uses your local setup (recommended), 'gemini' uses the Google Gemini API (requires API Key).",
                     "scope": "resource"
                 },
                 "satyaA11y.geminiApiKey": {
@@ -55,8 +69,8 @@
                 },
                 "satyaA11y.geminiApiEndpoint": {
                     "type": "string",
-                    "default": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=",
-                    "description": "The full Gemini endpoint URL (including model name, excluding key).",
+                    "default": "https://generativelanguage.googleapis.com/v1beta/models/",
+                    "description": "The base Gemini endpoint URL (e.g., https://generativelanguage.googleapis.com/v1beta/models/). The model name and key are appended by the server.",
                     "scope": "resource"
                 }
             }

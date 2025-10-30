@@ -1,0 +1,27 @@
+# Standard ignores (these are typically automatically ignored but are good to include)
+.git
+.gitignore
+.vscode
+*.ts
+
+# Exclusion for compiled output (if you use a build step that outputs to 'out' or 'dist')
+# If your extension runs TypeScript directly, DO NOT include this
+# *.ts
+
+# Exclude files used for dev/test in node_modules/
+**/test/**
+**/spec/**
+**/*.test.js
+**/*.spec.js
+
+# CRITICAL: Exclude specific large, unnecessary sub-dependencies of jsdom
+extension/server/node_modules/jsdom/
+extension/server/node_modules/cssstyle/
+extension/server/node_modules/rrweb-cssom/
+extension/server/node_modules/whatwg-url/
+extension/server/node_modules/whatwg-mimetype/
+extension/server/node_modules/whatwg-encoding/
+extension/server/node_modules/html-encoding-sniffer/
+extension/server/node_modules/tr46/
+extension/server/node_modules/webidl-conversions/
+extension/server/node_modules/xml-name-validator/
