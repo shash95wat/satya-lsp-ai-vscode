@@ -123,16 +123,17 @@ class DashboardPanel {
      * @returns {string}
      */
     _getWebviewTemplate(webview) {
-        const dashboardPath = vscode.Uri.joinPath(this._extensionUri, 'client', 'src', 'dashboard.html');
+        const dashboardPath = vscode.Uri.joinPath(this._extensionUri, 'client', 'out', 'dashboard.html');
+        
         
         if (!fs.existsSync(dashboardPath.fsPath)) {
-            return `<h1>Dashboard HTML Not Found</h1><p>Please create the file: client/src/dashboard.html.</p>`;
+            return `<h1>Dashboard HTML Not Found</h1><p>Please create the file: client/out/dashboard.html.</p>`;
         }
         
         let htmlContent = fs.readFileSync(dashboardPath.fsPath, 'utf8');
         
         // Inject resource paths for security/loading
-        const resourceUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'client', 'src'));
+        const resourceUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'client', 'out'));
         htmlContent = htmlContent.replace(/\{\{resourcePath\}\}/g, resourceUri.toString());
         
         return htmlContent;

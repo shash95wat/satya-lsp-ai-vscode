@@ -92,7 +92,9 @@ function getWebviewContent(webview, extensionUri) {
     const FUNCTION_NAME = 'getWebviewContent';
     
     // Path to your inline widget HTML file
-    const widgetPath = vscode.Uri.joinPath(extensionUri, 'client', 'src', 'inlineWidget.html');
+        const widgetPath = vscode.Uri.joinPath(extensionUri, 'client', 'out', 'inlineWidget.html');
+
+// const widgetPath = path.join(__dirname, "inlineWidget.html");
     
     if (!fs.existsSync(widgetPath.fsPath)) {
         log(FUNCTION_NAME, 'ERROR: Widget HTML file not found.', widgetPath.fsPath);

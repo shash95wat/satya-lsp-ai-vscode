@@ -12,7 +12,7 @@ const {
     DiagnosticSeverity,
     ProposedFeatures,
     TextDocumentSyncKind,
-} = require('vscode-languageserver/node.js');
+} = require('vscode-languageserver/node');
 
 const { TextDocument } = require('vscode-languageserver-textdocument');
 

@@ -1,42 +1,45 @@
 # =========================================================
-# VSCE IGNORE FILE - FINAL WORKING CONFIGURATION
+# VSCE IGNORE FILE - FIXED CONFIGURATION (Dashboard + AI)
 # =========================================================
 
 # 1. CRITICAL: Aggressive Exclusion of ALL node_modules content.
-# This MUST be the working exclusion pattern to fix the 80MB/symlink error.
 **/**/node_modules/**
 
-# 2. CRITICAL FIX: Target the Problematic Symlinks Directly
-# This line blocks workspace references from being packaged.
+# 2. CRITICAL FIX: Block workspace symlinked references
 **/satya-a11y-linter-lsp
 **/a11y-linter-client
 **/a11y-linter-server
 
-
 # --- OVERRIDE: ONLY INCLUDE WHAT IS ESSENTIAL ---
 
-# This includes the ONLY code needed for the server (the bundled file)
+# ✅ SERVER (LSP)
 !server/out/
 !server/out/**/*.js
+!server/out/**/*.map
 !server/package.json
 
-# This includes the ONLY code needed for the client (the bundled file)
+# ✅ CLIENT (Extension Frontend)
 !client/out/
 !client/out/**/*.js
+!client/out/**/*.html
 !client/package.json
 
-# If client dependencies MUST be kept separate (due to external bundling):
-!client/node_modules/
-!client/node_modules/**/*
+# ✅ KEEP local axe
+!server/out/axe.min.js
 
 # ----------------------------------------------------
 # EXCLUDE unnecessary source files and backups
 **/src/**
-**/*.js
+**/test/**
 **/*.ts
 **/*.map
-**/test/**
 **/package-lock.json
 **/esbuild.js
 **/oldPackage.json
-# ...and so on.
+
+# ----------------------------------------------------
+# 🧠 RE-ALLOW dashboard + widget files (HTML + JS)
+!client/out/dashboard.html
+!client/out/inlineWidget.html
+!client/out/dashboardPanel.js
+!client/out/widgetManager.js

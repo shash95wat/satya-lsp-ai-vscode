@@ -1,38 +1,40 @@
 {
-    "name": "satya-a11y-linter-server",
-    "main": "out/server.js",
-    "description": "The language server for the accessibility linter.",
-    "version": "1.0.0",
-    "engines": {
-        "node": "*"
-    },
-    "dependencies": {
-        "@angular-eslint/template-parser": "^17.3.0",
-        "@babel/generator": "^7.24.7",
-        "@babel/parser": "^7.24.7",
-        "@babel/traverse": "^7.24.7",
-        "@babel/types": "^7.24.7",
-        "@typescript-eslint/parser": "^7.8.0",
-        "@vue/compiler-dom": "^3.4.29",
-        "@vue/compiler-sfc": "^3.4.29",
-        "angular-html-parser": "^9.3.0",
-        "axe-core": "^4.9.1",
-        "eslint": "^8.57.0",
-        "jsdom": "^22.1.0",
-        "node-fetch": "^2.7.0",
-        "satya-a11y-linter-lsp": "file:..",
-        "svelte": "^4.2.15",
-        "typescript": "^5.4.5",
-        "vscode-languageserver": "^9.0.1",
-        "vscode-languageserver-textdocument": "^1.0.12",
-        "vue-eslint-parser": "^9.4.2"
-    },
-    "devDependencies": {
-        "@types/node": "^20.12.8",
-        "esbuild": "^0.25.11"
-    },
-    "scripts": {
-        "build": "node ../node_modules/esbuild/bin/esbuild src/server.js --bundle --platform=node --outfile=out/server.js --external:vscode-languageserver --external:velocityjs --external:dustjs-linkedin --external:atpl --external:liquor --external:twig --external:ejs --external:eco --external:jazz --external:jqtpl --external:hamljs --external:hamlet --external:whiskers --external:haml-coffee --external:hogan.js --external:templayed --external:handlebars --external:underscore --external:walrus --external:mustache --external:just --external:ect --external:mote --external:toffee --external:dot --external:bracket-template --external:ractive --external:htmling --external:babel-core --external:plates --external:react-dom/server --external:react --external:vash --external:slm --external:marko --external:teacup/lib/express --external:coffee-script --external:squirrelly --external:twing --external:node-fetch",
-        "vscode:prepublish": "npm run build"
-    }
+  "name": "satya-a11y-linter-server",
+  "version": "1.0.0",
+  "description": "Language Server for Satya A11y Linter (AI-powered accessibility analysis).",
+  "main": "out/server.js",
+  "engines": {
+    "node": ">=16"
+  },
+  "scripts": {
+    "clean": "rimraf out",
+    "build": "node esbuild.config.js",
+    "vscode:prepublish": "npm run build"
+  },
+  "dependencies": {
+    "@angular-eslint/template-parser": "^17.3.0",
+    "@babel/generator": "^7.24.7",
+    "@babel/parser": "^7.24.7",
+    "@babel/traverse": "^7.24.7",
+    "@babel/types": "^7.24.7",
+    "@typescript-eslint/parser": "^7.8.0",
+    "@vue/compiler-dom": "^3.4.29",
+    "@vue/compiler-sfc": "^3.4.29",
+    "angular-html-parser": "^9.3.0",
+    "axe-core": "^4.9.1",
+    "eslint": "^8.57.0",
+    "jsdom": "^22.1.0",
+    "node-fetch": "^2.7.0",
+    "svelte": "^4.2.15",
+    "typescript": "^5.4.5",
+    "vscode-languageserver": "^9.0.1",
+    "vscode-languageserver-textdocument": "^1.0.12",
+    "vue-eslint-parser": "^9.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20.12.8",
+    "esbuild": "^0.25.11",
+    "fs-extra": "^11.3.2",
+    "rimraf": "^6.0.1"
+  }
 }

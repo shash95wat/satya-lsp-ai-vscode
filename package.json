@@ -1,74 +1,85 @@
 {
-    "name": "satya-a11y-linter-lsp",
-    "displayName": "Satya A11y Linter (LSP)",
-    "repository": {
-        "type": "git",
-        "url": "https://github.com/shash95wat/satya-lsp-AI-v2"
-    },
-    "description": "IDE-agnostic accessibility linter using the Language Server Protocol with AI fix capabilities.",
-    "version": "1.1.2",
-    "publisher": "shash95wat",
-    "engines": {
-        "vscode": "^1.80.0"
-    },
-    "activationEvents": [
-        "onLanguage:html",
-        "onLanguage:javascript",
-        "onLanguage:javascriptreact",
-        "onLanguage:typescriptreact",
-        "onCommand:satyaA11yLinter.openDashboard"
+  "name": "satya-a11y-linter-lsp",
+  "displayName": "Satya A11y Linter (LSP)",
+  "description": "IDE-agnostic accessibility linter using the Language Server Protocol with AI-powered fix capabilities.",
+  "version": "2.0.0",
+  "publisher": "shash95wat",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shash95wat/satya-lsp-ai-vscode"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Linters",
+    "Programming Languages",
+    "AI Tools"
+  ],
+  "main": "./client/out/extension.js",
+  "activationEvents": [
+    "onLanguage:html",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescriptreact",
+    "onCommand:satyaA11yLinter.openDashboard"
+  ],
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "install-all": "npm install --workspaces",
+    "clean": "rimraf client/out server/out",
+    "build": "npm run build -w client && npm run build -w server",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.80.0",
+    "rimraf": "^6.0.1",
+    "vsce": "^1.97.0"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "satyaA11yLinter.previewAndApplyFix",
+        "title": "Interactive: Preview and Apply AI Fix",
+        "category": "Satya A11y"
+      },
+      {
+        "command": "satyaA11yLinter.openDashboard",
+        "title": "Satya AI: Open Dashboard",
+        "category": "Satya AI"
+      }
     ],
-    "main": "./client/out/extension.js",
-    "workspaces": [
-        "client",
-        "server"
-    ],
-    "scripts": {
-        "install-all": "npm install",
-        "vscode:prepublish": "cd client && npm run build && cd .. && node esbuild.js"
-    },
-    "devDependencies": {
-        "@types/vscode": "^1.63.0"
-    },
-    "contributes": {
-        "commands": [
-            {
-                "command": "satyaA11yLinter.previewAndApplyFix",
-                "title": "Interactive: Preview and Apply AI Fix",
-                "category": "Satya A11y"
-            },
-            {
-                "command": "satyaA11yLinter.openDashboard",
-                "title": "Satya AI: Open Dashboard",
-                "category": "Satya AI"
-            }
-        ],
-        "configuration": {
-            "title": "Satya A11y AI Model Settings",
-            "properties": {
-                "satyaA11y.modelProvider": {
-                    "type": "string",
-                    "enum": [
-                        "ollama",
-                        "gemini"
-                    ],
-                    "default": "ollama",
-                    "description": "Select the AI service for fix suggestions. 'ollama' uses your local setup, 'gemini' uses the Google Gemini API (requires API Key).",
-                    "scope": "resource"
-                },
-                "satyaA11y.geminiApiKey": {
-                    "type": "string",
-                    "default": "",
-                    "description": "Your Gemini API Key.",
-                    "scope": "resource"
-                },
-                "satyaA11y.geminiApiEndpoint": {
-                    "type": "string",
-                    "default": "https://generativelanguage.googleapis.com/v1beta/models/",
-                    "description": "The base Gemini endpoint URL.",
-                    "scope": "resource"
-                }
-            }
+    "configuration": {
+      "title": "Satya A11y AI Model Settings",
+      "properties": {
+        "satyaA11y.modelProvider": {
+          "type": "string",
+          "enum": [
+            "ollama",
+            "gemini"
+          ],
+          "default": "ollama",
+          "description": "Select the AI service for fix suggestions. 'ollama' uses local setup, 'gemini' uses Google Gemini API (requires API key).",
+          "scope": "resource"
+        },
+        "satyaA11y.geminiApiKey": {
+          "type": "string",
+          "default": "",
+          "description": "Your Gemini API key.",
+          "scope": "resource"
+        },
+        "satyaA11y.geminiApiEndpoint": {
+          "type": "string",
+          "default": "https://generativelanguage.googleapis.com/v1beta/models/",
+          "description": "Base Gemini endpoint URL.",
+          "scope": "resource"
         }
+      }
     }
+  }
 }

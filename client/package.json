@@ -1,19 +1,57 @@
 {
   "name": "a11y-linter-client",
-  "description": "The VS Code client for the accessibility linter.",
+  "displayName": "Satya A11y Linter (Client)",
+  "description": "VS Code client for the Satya Accessibility Linter (LSP + AI). Connects to the LSP server to analyze accessibility issues in HTML, JS/TS, React, Vue, and Svelte files.",
   "version": "1.0.0",
-  "main": "out/extension.js",
+  "publisher": "shash95wat",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shash95wat/satya-a11y-linter-lsp"
+  },
   "engines": {
     "vscode": "^1.63.0"
   },
-  "dependencies": {
-    "satya-a11y-linter-lsp": "file:..",
-    "vscode-languageclient": "^9.0.1"
+  "categories": [
+    "Linters",
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:html",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescriptreact",
+    "onLanguage:vue",
+    "onLanguage:svelte",
+    "onCommand:satyaA11yLinter.previewAndApplyFix",
+    "onCommand:satyaA11yLinter.openDashboard"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "satyaA11yLinter.previewAndApplyFix",
+        "title": "Satya A11y Linter: Preview & Apply AI Fix",
+        "category": "Satya A11y"
+      },
+      {
+        "command": "satyaA11yLinter.openDashboard",
+        "title": "Satya A11y Linter: Open Dashboard",
+        "category": "Satya A11y"
+      }
+    ]
   },
   "scripts": {
-    "build": "esbuild src/extension.js --bundle --outfile=out/extension.js --platform=node --external:vscode"
+    "clean": "rimraf out",
+    "build": "node esbuild.config.js",
+    "watch": "npm run build -- --watch",
+    "vscode:prepublish": "npm run build"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
-    "esbuild": "^0.25.11"
+    "esbuild": "^0.25.11",
+    "rimraf": "^6.0.1"
   }
 }
