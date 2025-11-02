@@ -1,27 +1,42 @@
-# Standard ignores (these are typically automatically ignored but are good to include)
-.git
-.gitignore
-.vscode
-*.ts
+# =========================================================
+# VSCE IGNORE FILE - FINAL WORKING CONFIGURATION
+# =========================================================
 
-# Exclusion for compiled output (if you use a build step that outputs to 'out' or 'dist')
-# If your extension runs TypeScript directly, DO NOT include this
-# *.ts
+# 1. CRITICAL: Aggressive Exclusion of ALL node_modules content.
+# This MUST be the working exclusion pattern to fix the 80MB/symlink error.
+**/**/node_modules/**
 
-# Exclude files used for dev/test in node_modules/
+# 2. CRITICAL FIX: Target the Problematic Symlinks Directly
+# This line blocks workspace references from being packaged.
+**/satya-a11y-linter-lsp
+**/a11y-linter-client
+**/a11y-linter-server
+
+
+# --- OVERRIDE: ONLY INCLUDE WHAT IS ESSENTIAL ---
+
+# This includes the ONLY code needed for the server (the bundled file)
+!server/out/
+!server/out/**/*.js
+!server/package.json
+
+# This includes the ONLY code needed for the client (the bundled file)
+!client/out/
+!client/out/**/*.js
+!client/package.json
+
+# If client dependencies MUST be kept separate (due to external bundling):
+!client/node_modules/
+!client/node_modules/**/*
+
+# ----------------------------------------------------
+# EXCLUDE unnecessary source files and backups
+**/src/**
+**/*.js
+**/*.ts
+**/*.map
 **/test/**
-**/spec/**
-**/*.test.js
-**/*.spec.js
-
-# CRITICAL: Exclude specific large, unnecessary sub-dependencies of jsdom
-extension/server/node_modules/jsdom/
-extension/server/node_modules/cssstyle/
-extension/server/node_modules/rrweb-cssom/
-extension/server/node_modules/whatwg-url/
-extension/server/node_modules/whatwg-mimetype/
-extension/server/node_modules/whatwg-encoding/
-extension/server/node_modules/html-encoding-sniffer/
-extension/server/node_modules/tr46/
-extension/server/node_modules/webidl-conversions/
-extension/server/node_modules/xml-name-validator/
+**/package-lock.json
+**/esbuild.js
+**/oldPackage.json
+# ...and so on.

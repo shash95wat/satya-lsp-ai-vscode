@@ -1,11 +1,19 @@
 {
-    "name": "a11y-linter-client",
-    "description": "The VS Code client for the accessibility linter.",
-    "version": "1.0.0",
-    "engines": {
-        "vscode": "^1.63.0"
-    },
-    "dependencies": {
-        "vscode-languageclient": "^9.0.1"
-    }
+  "name": "a11y-linter-client",
+  "description": "The VS Code client for the accessibility linter.",
+  "version": "1.0.0",
+  "main": "out/extension.js",
+  "engines": {
+    "vscode": "^1.63.0"
+  },
+  "dependencies": {
+    "satya-a11y-linter-lsp": "file:..",
+    "vscode-languageclient": "^9.0.1"
+  },
+  "scripts": {
+    "build": "esbuild src/extension.js --bundle --outfile=out/extension.js --platform=node --external:vscode"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.11"
+  }
 }

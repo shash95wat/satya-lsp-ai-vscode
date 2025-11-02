@@ -1,0 +1,76 @@
+{
+    "name": "satya-a11y-linter-lsp",
+    "displayName": "Satya A11y Linter (LSP)",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/shash95wat/satya-lsp-AI-v2"
+    },
+    "description": "IDE-agnostic accessibility linter using the Language Server Protocol.",
+    "version": "1.1.1",
+    "publisher": "shash95wat",
+    "engines": {
+        "vscode": "^1.80.0"
+    },
+    "activationEvents": [
+        "onLanguage:html",
+        "onLanguage:javascript",
+        "onLanguage:javascriptreact",
+        "onLanguage:typescriptreact",
+        "onCommand:satyaA11yLinter.openDashboard"
+    ],
+    "main": "./client/out/extension.js",
+    "workspaces": [
+        "client",
+        "server"
+    ],
+    "scripts": {
+        "install-all": "npm install",
+        "vscode:prepublish": "cd client && npm run build && cd ../server && npm run build"
+    },
+    
+    "devDependencies": {
+        "@types/vscode": "^1.63.0"
+    },
+   
+    "contributes": {
+        "commands": [
+            {
+                "command": "satyaA11yLinter.previewAndApplyFix",
+                "title": "Interactive: Preview and Apply AI Fix",
+                "category": "Satya A11y"
+            },
+            {
+                "command": "satyaA11yLinter.openDashboard",
+                "title": "Open Accessibility Dashboard",
+                "category": "Satya A11y"
+            }
+        ],
+        "configuration": {
+            "title": "Satya A11y AI Model Settings",
+            "properties": {
+                "satyaA11y.modelProvider": {
+                    "type": "string",
+                    "enum": [
+                        "ollama",
+                        "gemini"
+                    ],
+                    "default": "ollama",
+                    "description": "Select the AI service for fix suggestions. 'ollama' uses your local setup (recommended), 'gemini' uses the Google Gemini API (requires API Key).",
+                    "scope": "resource"
+                },
+                "satyaA11y.geminiApiKey": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Your Gemini API Key.",
+                    "scope": "resource"
+                },
+                "satyaA11y.geminiApiEndpoint": {
+                    "type": "string",
+                    "default": "https://generativelanguage.googleapis.com/v1beta/models/",
+                    "description": "The base Gemini endpoint URL (e.g., https://generativelanguage.googleapis.com/v1beta/models/). The model name and key are appended by the server.",
+                    "scope": "resource"
+                }
+            }
+        }
+    }
+}
