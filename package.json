@@ -49,6 +49,11 @@
         "category": "Satya A11y"
       },
       {
+        "command": "satyaA11yLinter.toggleEnabled", 
+        "title": "Satya A11y Linter: Toggle Enabled/Disabled", 
+        "category": "Satya A11y" 
+      },
+      {
         "command": "satyaA11yLinter.openDashboard",
         "title": "Satya AI: Open Dashboard",
         "category": "Satya AI"
@@ -57,6 +62,12 @@
     "configuration": {
       "title": "Satya A11y AI Model Settings",
       "properties": {
+        "satyaA11y.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable or disable the Satya A11y Linter extension functionality.",
+          "scope": "resource" 
+        },
         "satyaA11y.modelProvider": {
           "type": "string",
           "enum": [

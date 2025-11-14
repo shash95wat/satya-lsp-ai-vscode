@@ -18168,11 +18168,12 @@ var require_DashboardPanel = __commonJS({
       _extensionUri;
       /** @type {vscode.Disposable[]} */
       _disposables = [];
-      /** @type {{results: any, issues: any[], decTypes: any} | null} */
-      _currentData = null;
+      // ❌ REMOVED: /** @type {{results: any, issues: any[], decTypes: any} | null} */ _currentData = null; 
+      // 💡 NEW: Temporary cache for internal use (navigation/refresh) only
+      /** @type {{issues: any[], decTypes: any} | null} */
+      _temporaryDataCache = null;
       /**
        * Factory: Creates a new panel instance without automatically revealing it.
-       * Used by client.onNotification when data arrives.
        * @param {vscode.Uri} extensionUri
        * @returns {DashboardPanel} The active panel instance.
        */
@@ -18195,25 +18196,28 @@ var require_DashboardPanel = __commonJS({
         return instance;
       }
       /**
-       * Public method to show/reveal the panel. Called by the OPEN_DASHBOARD_COMMAND.
+       * Public method to show/reveal the panel AND push the current data.
+       * Called EXCLUSIVELY by the OPEN_DASHBOARD_COMMAND in extension.js.
+       * @param {{results: any, issues: any[], decTypes: any} | null} dataBundle The data bundle from extension.js's global cache.
        */
-      show() {
+      show(dataBundle) {
+        const issues = dataBundle?.issues || [];
+        const decTypes = dataBundle?.decTypes || null;
         this._panel.webview.html = this._getWebviewTemplate(this._panel.webview);
         this._panel.reveal(vscode2.ViewColumn.Beside);
-        if (this._currentData) {
-          this._pushDataToWebview(this._currentData.issues);
-        }
+        this._pushDataToWebview(issues, decTypes);
       }
       /**
-       * Public method to set data, triggered by the LSP Server notification.
+       * Public method to set data (caching), triggered by the LSP Server notification.
+       * This method is now only used for updating the temporary cache and live updates.
        * @param {any} results 
        * @param {any[]} issues 
        * @param {any} decTypes 
        */
       setData(results, issues, decTypes) {
-        this._currentData = { results, issues, decTypes };
+        this._temporaryDataCache = { issues, decTypes };
         if (this._panel && this._panel.visible) {
-          this._pushDataToWebview(issues);
+          this._pushDataToWebview(issues, decTypes);
         }
       }
       /**
@@ -18226,10 +18230,11 @@ var require_DashboardPanel = __commonJS({
         this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
         this._panel.webview.onDidReceiveMessage(this._handleWebviewMessage.bind(this), null, this._disposables);
         this._panel.onDidChangeViewState((e) => {
-          if (e.webviewPanel.visible && this._currentData) {
-            console.log("Dashboard visible: Re-pushing cached data.");
+          if (e.webviewPanel.visible) {
+            console.log("Dashboard visible/restored: Re-pushing HTML and cached data.");
             this._panel.webview.html = this._getWebviewTemplate(this._panel.webview);
-            this._pushDataToWebview(this._currentData.issues);
+            const data = this._temporaryDataCache;
+            this._pushDataToWebview(data?.issues || [], data?.decTypes);
           }
         }, null, this._disposables);
         this._panel.webview.html = this._getWebviewTemplate(this._panel.webview);
@@ -18262,8 +18267,9 @@ var require_DashboardPanel = __commonJS({
       /**
        * Pushes the processed issue data to the Webview's running JavaScript via postMessage.
        * @param {any[]} issues
+       * @param {any} decTypes (added as an argument)
        */
-      _pushDataToWebview(issues) {
+      _pushDataToWebview(issues, decTypes = null) {
         const issueData = (issues || []).map((iss, idx) => ({
           impact: iss.violation && iss.violation.impact ? iss.violation.impact : "minor",
           help: iss.violation && iss.violation.help ? iss.violation.help : "",
@@ -18282,6 +18288,7 @@ var require_DashboardPanel = __commonJS({
           command: "updateData",
           issueData
         });
+        this._temporaryDataCache = { issues, decTypes };
       }
       /**
        * Handles messages from the webview. (e.g., navigate, copy, openLink)
@@ -18289,7 +18296,7 @@ var require_DashboardPanel = __commonJS({
       async _handleWebviewMessage(message) {
         try {
           if (message.command === "navigate") {
-            const issue = this._currentData?.issues?.[message.issueIndex];
+            const issue = this._temporaryDataCache?.issues?.[message.issueIndex];
             if (issue?.position && issue?.uri) {
               const uri = vscode2.Uri.parse(issue.uri);
               const doc = await vscode2.workspace.openTextDocument(uri);
@@ -18297,9 +18304,9 @@ var require_DashboardPanel = __commonJS({
               if (editor) {
                 editor.revealRange(issue.position.range, vscode2.TextEditorRevealType.InCenter);
                 const impact = issue.violation?.impact || "minor";
-                if (this._currentData?.decTypes && this._currentData.decTypes[impact]) {
+                if (this._temporaryDataCache?.decTypes && this._temporaryDataCache.decTypes[impact]) {
                   const helpText = issue.violation?.help || "Accessibility issue";
-                  editor.setDecorations(this._currentData.decTypes[impact], [{
+                  editor.setDecorations(this._temporaryDataCache.decTypes[impact], [{
                     range: issue.position.range,
                     hoverMessage: new vscode2.MarkdownString(`**${helpText}**`)
                   }]);
@@ -18313,8 +18320,8 @@ var require_DashboardPanel = __commonJS({
           } else if (message.command === "copyToClipboard" && message.text) {
             await vscode2.env.clipboard.writeText(message.text);
             vscode2.window.showInformationMessage("Copied to clipboard");
-          } else if (message.command === "requestRefresh" && this._currentData) {
-            this._pushDataToWebview(this._currentData.issues);
+          } else if (message.command === "requestRefresh" && this._temporaryDataCache) {
+            this._pushDataToWebview(this._temporaryDataCache.issues, this._temporaryDataCache.decTypes);
           }
         } catch (error) {
           vscode2.window.showErrorMessage(`Failed to handle dashboard message: ${error.message}`);
@@ -18339,15 +18346,74 @@ var { showInlineWidget } = require_widgetManager();
 var { DashboardPanel } = require_DashboardPanel();
 var APPLY_AI_FIX_COMMAND = "satyaA11yLinter.previewAndApplyFix";
 var OPEN_DASHBOARD_COMMAND = "satyaA11yLinter.openDashboard";
+var TOGGLE_EXTENSION_COMMAND = "satyaA11yLinter.toggleEnabled";
 var DASHBOARD_UPDATE_NOTIFICATION = "satyaA11yLinter/updateDashboard";
 var CLIENT_LOG_PREFIX = "[LSPClient]";
 var client;
+var isExtensionEnabled = true;
+var statusBarItemToggle;
+var statusBarItemDashboard;
+var globalDashboardData = { results: null, issues: [], decTypes: null };
+function checkConfiguration() {
+  const config = vscode.workspace.getConfiguration("satyaA11y");
+  isExtensionEnabled = config.get("enabled", true);
+  return isExtensionEnabled;
+}
+function registerStatusBarItem(context) {
+  if (!statusBarItemToggle) {
+    statusBarItemToggle = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+    statusBarItemToggle.command = TOGGLE_EXTENSION_COMMAND;
+    context.subscriptions.push(statusBarItemToggle);
+  }
+  statusBarItemToggle.tooltip = isExtensionEnabled ? "Click to Disable Satya A11y Linter" : "Click to Enable Satya A11y Linter (Reload required)";
+  statusBarItemToggle.text = isExtensionEnabled ? "$(check) A11y Linter" : "$(circle-slash) A11y Linter";
+  statusBarItemToggle.show();
+  if (!statusBarItemDashboard) {
+    statusBarItemDashboard = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99);
+    statusBarItemDashboard.command = OPEN_DASHBOARD_COMMAND;
+    statusBarItemDashboard.text = "$(dashboard) Dashboard";
+    statusBarItemDashboard.tooltip = "Open Satya A11y Linter Dashboard";
+    context.subscriptions.push(statusBarItemDashboard);
+  }
+  if (isExtensionEnabled) {
+    statusBarItemDashboard.show();
+  } else {
+    statusBarItemDashboard.hide();
+  }
+}
+async function toggleExtension(context) {
+  const config = vscode.workspace.getConfiguration("satyaA11y");
+  const currentState = config.get("enabled", true);
+  const newState = !currentState;
+  await config.update("enabled", newState, vscode.ConfigurationTarget.Global);
+  if (newState) {
+    vscode.window.showInformationMessage("Satya A11y Linter **Enabled**. Please reload the window for full effect.", "Reload Window").then((selection) => {
+      if (selection === "Reload Window") {
+        vscode.commands.executeCommand("workbench.action.reloadWindow");
+      }
+    });
+  } else {
+    vscode.window.showInformationMessage("Satya A11y Linter **Disabled**.");
+    if (client) {
+      await deactivate();
+    }
+  }
+  isExtensionEnabled = newState;
+  registerStatusBarItem(context);
+}
 async function activate(context) {
   console.log(`${CLIENT_LOG_PREFIX} \u{1F680} Activating Satya A11y Linter client...`);
+  checkConfiguration();
+  registerStatusBarItem(context);
+  if (!isExtensionEnabled) {
+    vscode.window.showInformationMessage("Satya A11y Linter is currently disabled. Click the status bar item to enable it.");
+    console.log(`${CLIENT_LOG_PREFIX} Extension is disabled. Aborting LSP client start.`);
+    registerCommands(context);
+    return;
+  }
   vscode.window.showInformationMessage("Satya A11y Linter client is initializing...");
   try {
     const serverModule = context.asAbsolutePath(path.join("server", "out", "server.js"));
-    console.log(`${CLIENT_LOG_PREFIX} Server module path: ${serverModule}`);
     const runOptions = { execArgv: ["--no-warnings", "--no-deprecation"] };
     const debugOptions = { execArgv: ["--nolazy", "--inspect=6009", "--no-warnings", "--no-deprecation"] };
     const serverOptions = {
@@ -18369,14 +18435,12 @@ async function activate(context) {
       },
       outputChannel: vscode.window.createOutputChannel("Satya A11y Linter")
     };
-    console.log(`${CLIENT_LOG_PREFIX} Creating new LanguageClient instance...`);
     client = new LanguageClient(
       "satyaA11yLinter",
       "Satya A11y Linter",
       serverOptions,
       clientOptions
     );
-    console.log(`${CLIENT_LOG_PREFIX} Starting language client...`);
     await client.start();
     console.log(`${CLIENT_LOG_PREFIX} \u2705 LSP client started successfully.`);
     vscode.window.showInformationMessage("Satya A11y Linter is now active.");
@@ -18384,82 +18448,82 @@ async function activate(context) {
     let lastIssueCount = 0;
     client.onNotification(DASHBOARD_UPDATE_NOTIFICATION, (data) => {
       try {
-        console.log(`${CLIENT_LOG_PREFIX} \u{1F4EC} Received dashboard update notification.`);
-        console.log(`${CLIENT_LOG_PREFIX} Data received:`, JSON.stringify(data, null, 2));
         if (!data || !data.issues) {
-          console.warn(`${CLIENT_LOG_PREFIX} \u26A0\uFE0F Invalid dashboard data received.`);
           return;
         }
-        const issuesCount = data.issues.length;
-        console.log(`${CLIENT_LOG_PREFIX} Issue count: ${issuesCount} (previously ${lastIssueCount})`);
+        const activeEditor = vscode.window.activeTextEditor;
+        const activeFileUri = activeEditor ? activeEditor.document.uri.toString() : null;
+        let issuesForActiveFile = [];
+        if (activeFileUri) {
+          issuesForActiveFile = data.issues.filter(
+            (issue) => issue.uri === activeFileUri
+          );
+        } else {
+          issuesForActiveFile = [];
+        }
+        globalDashboardData = {
+          results: data.results,
+          issues: issuesForActiveFile,
+          decTypes: data.decTypes
+        };
+        const issuesCount = issuesForActiveFile.length;
         if (issuesCount !== lastIssueCount) {
           lastIssueCount = issuesCount;
           vscode.window.showInformationMessage(
-            `Found ${issuesCount} accessibility issue(s). View details in the dashboard.`,
-            "Show Dashboard"
-          ).then((selection) => {
-            if (selection === "Show Dashboard") {
-              console.log(`${CLIENT_LOG_PREFIX} User chose to open the dashboard.`);
-              const instance = DashboardPanel.createInstance(context.extensionUri);
-              instance.setData(data.results, data.issues, null);
-              instance.show();
-            } else {
-              console.log(`${CLIENT_LOG_PREFIX} User dismissed dashboard notification.`);
-            }
-          });
+            `Found ${issuesCount} accessibility issue(s) in the current file. View details in the dashboard.`
+          );
         }
       } catch (err) {
         console.error(`${CLIENT_LOG_PREFIX} \u274C Error processing dashboard update:`, err);
       }
     });
-    console.log(`${CLIENT_LOG_PREFIX} Registering inline widget command...`);
-    const applyFixCommand = vscode.commands.registerCommand(
-      APPLY_AI_FIX_COMMAND,
-      (originalUri, range, initialFixedText, originalCode, diagnosticMessage) => {
-        console.log(`${CLIENT_LOG_PREFIX} \u{1F9E9} previewAndApplyFix triggered`);
-        console.log(`${CLIENT_LOG_PREFIX} Args:`, {
-          originalUri,
-          range,
-          initialFixedText,
-          originalCodeLength: originalCode?.length,
-          diagnosticMessage
-        });
-        showInlineWidget(
-          context,
-          originalUri,
-          range,
-          initialFixedText,
-          originalCode,
-          diagnosticMessage
-        );
-      }
-    );
-    context.subscriptions.push(applyFixCommand);
-    console.log(`${CLIENT_LOG_PREFIX} Registering dashboard command...`);
-    const dashboardCommand = vscode.commands.registerCommand(
-      OPEN_DASHBOARD_COMMAND,
-      () => {
-        console.log(`${CLIENT_LOG_PREFIX} \u{1F9ED} openDashboard command executed.`);
-        const instance = DashboardPanel.createInstance(context.extensionUri);
-        instance.show();
-      }
-    );
-    context.subscriptions.push(dashboardCommand);
-    console.log(`${CLIENT_LOG_PREFIX} \u2705 Commands registered successfully.`);
-    console.log(`${CLIENT_LOG_PREFIX} \u{1F7E2} Satya A11y Linter client initialization complete.`);
+    registerCommands(context);
   } catch (error) {
     console.error(`${CLIENT_LOG_PREFIX} \u274C Failed to activate client: ${error.message}`, error);
     vscode.window.showErrorMessage("Satya A11y Linter failed to start. Check logs for details.");
   }
 }
+function registerCommands(context) {
+  const toggleCommand = vscode.commands.registerCommand(
+    TOGGLE_EXTENSION_COMMAND,
+    () => toggleExtension(context)
+  );
+  context.subscriptions.push(toggleCommand);
+  const applyFixCommand = vscode.commands.registerCommand(
+    APPLY_AI_FIX_COMMAND,
+    (originalUri, range, initialFixedText, originalCode, diagnosticMessage) => {
+      showInlineWidget(
+        context,
+        originalUri,
+        range,
+        initialFixedText,
+        originalCode,
+        diagnosticMessage
+      );
+    }
+  );
+  context.subscriptions.push(applyFixCommand);
+  const dashboardCommand = vscode.commands.registerCommand(
+    OPEN_DASHBOARD_COMMAND,
+    () => {
+      const instance = DashboardPanel.createInstance(context.extensionUri);
+      instance.show(globalDashboardData);
+    }
+  );
+  context.subscriptions.push(dashboardCommand);
+}
 async function deactivate() {
   console.log(`${CLIENT_LOG_PREFIX} \u{1F53B} Deactivating Satya A11y Linter...`);
+  if (statusBarItemDashboard) {
+    statusBarItemDashboard.hide();
+  }
   if (!client) {
     console.warn(`${CLIENT_LOG_PREFIX} No client to stop.`);
     return;
   }
   try {
     await client.stop();
+    client = null;
     console.log(`${CLIENT_LOG_PREFIX} \u2705 Client stopped cleanly.`);
   } catch (error) {
     console.error(`${CLIENT_LOG_PREFIX} \u274C Error while stopping client:`, error);

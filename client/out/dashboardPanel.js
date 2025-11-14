@@ -16,12 +16,13 @@ class DashboardPanel {
     /** @type {vscode.Disposable[]} */
     _disposables = [];
     
-    /** @type {{results: any, issues: any[], decTypes: any} | null} */
-    _currentData = null; 
+    // ❌ REMOVED: /** @type {{results: any, issues: any[], decTypes: any} | null} */ _currentData = null; 
+    // 💡 NEW: Temporary cache for internal use (navigation/refresh) only
+    /** @type {{issues: any[], decTypes: any} | null} */
+    _temporaryDataCache = null;
 
     /**
      * Factory: Creates a new panel instance without automatically revealing it.
-     * Used by client.onNotification when data arrives.
      * @param {vscode.Uri} extensionUri
      * @returns {DashboardPanel} The active panel instance.
      */
@@ -47,34 +48,38 @@ class DashboardPanel {
     }
     
     /**
-     * Public method to show/reveal the panel. Called by the OPEN_DASHBOARD_COMMAND.
+     * Public method to show/reveal the panel AND push the current data.
+     * Called EXCLUSIVELY by the OPEN_DASHBOARD_COMMAND in extension.js.
+     * @param {{results: any, issues: any[], decTypes: any} | null} dataBundle The data bundle from extension.js's global cache.
      */
-    show() {
-        // Ensure HTML template is loaded (critical for persistence and initial load)
+    show(dataBundle) {
+        const issues = dataBundle?.issues || [];
+        const decTypes = dataBundle?.decTypes || null;
+
+        // 1. Ensure HTML template is loaded
         this._panel.webview.html = this._getWebviewTemplate(this._panel.webview); 
         
-        // Reveal the panel (User-initiated action)
+        // 2. Reveal the panel (User-initiated action)
         this._panel.reveal(vscode.ViewColumn.Beside);
         
-        // Push cached data immediately
-        if (this._currentData) {
-            this._pushDataToWebview(this._currentData.issues);
-        }
+        // 3. Push the data received via the command argument immediately.
+        this._pushDataToWebview(issues, decTypes); 
     }
     
     /**
-     * Public method to set data, triggered by the LSP Server notification.
+     * Public method to set data (caching), triggered by the LSP Server notification.
+     * This method is now only used for updating the temporary cache and live updates.
      * @param {any} results 
      * @param {any[]} issues 
      * @param {any} decTypes 
      */
     setData(results, issues, decTypes) {
-        // Always cache the latest data
-        this._currentData = { results, issues, decTypes };
+        // We no longer rely on this for the core data. We use it to update the internal cache.
+        this._temporaryDataCache = { issues, decTypes };
         
-        // If the panel is visible, push the data immediately.
+        // If the panel is currently visible, update it live.
         if (this._panel && this._panel.visible) {
-            this._pushDataToWebview(issues);
+            this._pushDataToWebview(issues, decTypes);
         }
     }
 
@@ -89,16 +94,17 @@ class DashboardPanel {
         this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
         this._panel.webview.onDidReceiveMessage(this._handleWebviewMessage.bind(this), null, this._disposables);
         
-        // 🚀 CRITICAL FIX: Add listener for state changes to handle data persistence
+        // Listener for when the user moves/restores the tab.
         this._panel.onDidChangeViewState(e => {
-            if (e.webviewPanel.visible && this._currentData) {
-                console.log("Dashboard visible: Re-pushing cached data.");
+            if (e.webviewPanel.visible) {
+                console.log("Dashboard visible/restored: Re-pushing HTML and cached data.");
                 
-                // 1. Reload HTML template (Webview context is destroyed/rebuilt when tabs are moved)
+                // 1. Re-render HTML template
                 this._panel.webview.html = this._getWebviewTemplate(this._panel.webview);
                 
-                // 2. Push the cached data immediately after the context loads
-                this._pushDataToWebview(this._currentData.issues);
+                // 2. Push the cached data (which was set either by show() or setData())
+                const data = this._temporaryDataCache;
+                this._pushDataToWebview(data?.issues || [], data?.decTypes);
             }
         }, null, this._disposables);
 
@@ -142,8 +148,9 @@ class DashboardPanel {
     /**
      * Pushes the processed issue data to the Webview's running JavaScript via postMessage.
      * @param {any[]} issues
+     * @param {any} decTypes (added as an argument)
      */
-    _pushDataToWebview(issues) {
+    _pushDataToWebview(issues, decTypes = null) {
         // --- Data Processing (must occur in the extension host process) ---
         const issueData = (issues || []).map((iss, idx) => ({
             impact: (iss.violation && iss.violation.impact) ? iss.violation.impact : 'minor',
@@ -165,6 +172,9 @@ class DashboardPanel {
             command: 'updateData',
             issueData: issueData
         });
+
+        // 💡 Update the temporary data cache with the data that was just pushed.
+        this._temporaryDataCache = { issues, decTypes }; 
     }
 
     /**
@@ -173,7 +183,7 @@ class DashboardPanel {
     async _handleWebviewMessage(message) {
         try {
             if (message.command === 'navigate') {
-                const issue = this._currentData?.issues?.[message.issueIndex];
+                const issue = this._temporaryDataCache?.issues?.[message.issueIndex];
                 if (issue?.position && issue?.uri) {
                     const uri = vscode.Uri.parse(issue.uri);
                     const doc = await vscode.workspace.openTextDocument(uri);
@@ -182,9 +192,10 @@ class DashboardPanel {
                     if (editor) {
                         editor.revealRange(issue.position.range, vscode.TextEditorRevealType.InCenter);
                         const impact = issue.violation?.impact || 'minor';
-                        if (this._currentData?.decTypes && this._currentData.decTypes[impact]) {
+                        // Use the temporary cache for decorations
+                        if (this._temporaryDataCache?.decTypes && this._temporaryDataCache.decTypes[impact]) {
                              const helpText = issue.violation?.help || 'Accessibility issue';
-                             editor.setDecorations(this._currentData.decTypes[impact], [{
+                             editor.setDecorations(this._temporaryDataCache.decTypes[impact], [{
                                  range: issue.position.range,
                                  hoverMessage: new vscode.MarkdownString(`**${helpText}**`)
                              }]);
@@ -198,9 +209,9 @@ class DashboardPanel {
             } else if (message.command === 'copyToClipboard' && message.text) {
                 await vscode.env.clipboard.writeText(message.text);
                 vscode.window.showInformationMessage('Copied to clipboard');
-            } else if (message.command === 'requestRefresh' && this._currentData) {
+            } else if (message.command === 'requestRefresh' && this._temporaryDataCache) {
                 // Handle the user clicking 'Refresh' on the dashboard UI
-                this._pushDataToWebview(this._currentData.issues);
+                this._pushDataToWebview(this._temporaryDataCache.issues, this._temporaryDataCache.decTypes);
             }
         } catch (error) {
             vscode.window.showErrorMessage(`Failed to handle dashboard message: ${error.message}`);
