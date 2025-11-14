@@ -4,6 +4,13 @@ const fs = require("fs-extra");
 const path = require("path");
 
 const externals = [
+  // 🔧 ESLint core + plugins (keep unbundled for dynamic require)
+  "eslint",
+  "@babel/eslint-parser",
+  "@typescript-eslint/parser",
+  "eslint-plugin-jsx-a11y",
+
+  // VSCode and core template engines
   "vscode",
   "react",
   "react-dom",
@@ -35,7 +42,6 @@ const externals = [
   "htmling",
   "babel-core",
   "plates",
-  // 🆕 additional template engines
   "vash",
   "slm",
   "marko",
@@ -50,12 +56,11 @@ const externals = [
     console.log("--------------------------------------------------");
     console.log("[esbuild] Building LSP Server...");
 
-    // 🧹 Clean output directory
     const outDir = path.resolve(__dirname, "out");
     await fs.remove(outDir);
     await fs.ensureDir(outDir);
 
-    // 🧱 Build server bundle
+    // 🧱 1️⃣ Bundle server
     await build({
       entryPoints: ["src/server.js"],
       bundle: true,
@@ -71,13 +76,12 @@ const externals = [
       },
     });
 
-    // 🧩 Copy jsdom worker file (needed for XMLHttpRequest)
+    // 🧩 2️⃣ Copy jsdom worker file (for axe or HTML parsing)
     const jsdomWorkerSrc = path.resolve(
       __dirname,
       "../node_modules/jsdom/lib/jsdom/living/xhr/xhr-sync-worker.js"
     );
     const jsdomWorkerDest = path.resolve(outDir, "xhr-sync-worker.js");
-
     if (fs.existsSync(jsdomWorkerSrc)) {
       await fs.copy(jsdomWorkerSrc, jsdomWorkerDest);
       console.log("📦 Copied jsdom xhr-sync-worker.js successfully.");
@@ -85,7 +89,7 @@ const externals = [
       console.warn("⚠️ jsdom worker not found! Check node_modules/jsdom path.");
     }
 
-    // 🧠 Copy local axe.min.js (important for audit)
+    // 🧠 3️⃣ Copy local axe.min.js (legacy audit fallback)
     const localAxeSrc = path.resolve(__dirname, "assets/axe.min.js");
     const localAxeDest = path.resolve(outDir, "axe.min.js");
     if (await fs.pathExists(localAxeSrc)) {
@@ -95,8 +99,16 @@ const externals = [
       console.warn("⚠️ Local axe.min.js not found in server/assets.");
     }
 
-    // ✅ Copy optional runtime dependencies
-    const depsToCopy = ["@vue", "jsdom"];
+    // ✅ 4️⃣ Copy runtime dependencies (for non-bundled modules)
+    const depsToCopy = [
+      "@vue",
+      "jsdom",
+      "eslint",
+      "@babel/eslint-parser",
+      "@typescript-eslint/parser",
+      "eslint-plugin-jsx-a11y"
+    ];
+
     console.log("\n📦 Copying runtime dependencies...");
     for (const dep of depsToCopy) {
       const src = path.resolve(__dirname, "node_modules", dep);

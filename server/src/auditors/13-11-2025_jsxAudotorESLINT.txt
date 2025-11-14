@@ -1,0 +1,596 @@
+// 'use strict';
+
+/**
+ * JSX Accessibility Auditor (Axe-Compatible Output)
+ * -------------------------------------------------
+ * Uses ESLint + eslint-plugin-jsx-a11y but mimics Axe's result format.
+ * ✅ Works with existing audit pipeline & diagnostic renderer.
+ * ✅ Includes full logging for debug.
+ */
+
+const { ESLint } = require('eslint');
+const path = require('path');
+
+const FILE_NAME = 'jsxAuditor.js';
+
+async function runEslintOnJsx(code, fileName) {
+  console.log(`\n[${FILE_NAME}] >>> Starting ESLint A11y audit for: ${fileName}`);
+
+  // ✅ Ensure plugin exists
+  let jsxA11yPath;
+  try {
+    jsxA11yPath = require.resolve('eslint-plugin-jsx-a11y');
+  } catch {
+    console.error(`[${FILE_NAME}] XXX Cannot find eslint-plugin-jsx-a11y. Make sure it's installed.`);
+    return { violations: [] };
+  }
+
+  const plugin = require(jsxA11yPath);
+  const allRules = Object.keys(plugin.rules || {});
+  console.log(`[${FILE_NAME}] -> jsx-a11y plugin loaded (v${plugin?.meta?.version || 'unknown'}), rules: ${allRules.length}`);
+
+  try {
+    // ✅ Configure ESLint with jsx-a11y
+    const eslint = new ESLint({
+      useEslintrc: false,
+      baseConfig: {},
+      overrideConfig: {
+        parser: require.resolve('@babel/eslint-parser'),
+        parserOptions: {
+          ecmaVersion: 2020,
+          sourceType: 'module',
+          ecmaFeatures: { jsx: true },
+          requireConfigFile: false,
+          babelOptions: { presets: [require.resolve('@babel/preset-react')] },
+        },
+        plugins: ['jsx-a11y'],
+        extends: ['plugin:jsx-a11y/strict'],
+        rules: allRules.reduce((acc, ruleName) => {
+          acc[`jsx-a11y/${ruleName}`] = 'error';
+          return acc;
+        }, {}),
+      },
+      resolvePluginsRelativeTo: path.dirname(jsxA11yPath),
+    });
+
+    console.log(`[${FILE_NAME}] Step 2: Running ESLint...`);
+    const results = await eslint.lintText(code, { filePath: fileName });
+    const messages = results[0]?.messages || [];
+    console.log(`[${FILE_NAME}] <<< ESLint finished. Found ${messages.length} issue(s).`);
+
+    // 🧩 Log raw ESLint messages
+    console.log(`\n[${FILE_NAME}] --- RAW ESLINT MESSAGE OBJECTS ---`);
+    for (const msg of messages) console.log(JSON.stringify(msg, null, 2));
+
+    // 🧩 Log rule meta data
+    console.log(`\n[${FILE_NAME}] --- RULE META FROM PLUGIN ---`);
+    for (const msg of messages) {
+      const ruleKey = msg.ruleId?.replace('jsx-a11y/', '');
+      if (ruleKey && plugin.rules?.[ruleKey]) {
+        console.log(`\n[${FILE_NAME}] Rule: ${msg.ruleId}`);
+        console.log(JSON.stringify(plugin.rules[ruleKey].meta, null, 2));
+      }
+    }
+
+    // 🧩 Convert to Axe-like violation structure
+    const violations = messages.map(m => {
+      const ruleKey = m.ruleId?.replace('jsx-a11y/', '');
+      const meta = plugin.rules?.[ruleKey]?.meta || {};
+
+      // Prefer ESLint runtime message, fallback to meta.docs.description
+      const readableMessage =
+        m.message?.trim() ||
+        meta.docs?.description ||
+        'Accessibility issue detected.';
+
+      const helpText =
+        meta.docs?.description ||
+        m.message ||
+        'Accessibility rule violated.';
+
+      const helpUrl =
+        meta.docs?.url ||
+        (m.ruleId
+          ? `https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/tree/main/docs/rules/${ruleKey}.md`
+          : '');
+
+      // Map ESLint severity (2 = serious, 1 = moderate)
+      const impact = m.severity === 2 ? 'serious' : 'moderate';
+
+      // Build Axe-like structure
+      return {
+        id: m.ruleId || 'jsx-a11y/unknown',
+        impact,
+        description: readableMessage, // like axe-core’s `description`
+        help: helpText,               // like axe-core’s `help`
+        helpUrl,
+        nodes: [
+          {
+            line: m.line || 1,
+            column: m.column || 1,
+            endLine: m.endLine || m.line || 1,
+            endColumn: m.endColumn || m.column || 1,
+            html: code.split('\n')[m.line - 1]?.trim() || '',
+          },
+        ],
+      };
+    });
+
+    // 🧩 Log final formatted violations
+    console.log(`\n[${FILE_NAME}] --- FINAL AXE-COMPATIBLE VIOLATION OBJECTS ---`);
+    console.log(JSON.stringify(violations, null, 2));
+
+    console.log(`[${FILE_NAME}] -> Returning ${violations.length} violation(s).`);
+    return { violations };
+  } catch (err) {
+    console.error(`[${FILE_NAME}] XXX ESLint audit failed: ${err.message}`);
+    console.error(err.stack);
+    return { violations: [] };
+  }
+}
+
+module.exports = { runEslintOnJsx };
+
+
+
+// 'use strict';
+
+// /**
+//  * JSX Accessibility Auditor (Final Version)
+//  * ------------------------------------------
+//  * Runs full a11y linting using ESLint + eslint-plugin-jsx-a11y.
+//  * Displays readable rule descriptions instead of GitHub URLs.
+//  */
+
+// const { ESLint } = require('eslint');
+// const path = require('path');
+
+// const FILE_NAME = 'jsxAuditor.js';
+
+// async function runEslintOnJsx(code, fileName) {
+//   console.log(`[${FILE_NAME}] >>> Starting ESLint A11y audit for: ${fileName}`);
+
+//   // ✅ Ensure jsx-a11y plugin is available
+//   let jsxA11yPath;
+//   try {
+//     jsxA11yPath = require.resolve('eslint-plugin-jsx-a11y');
+//   } catch (e) {
+//     console.error(`[${FILE_NAME}] XXX Cannot find eslint-plugin-jsx-a11y. Make sure it's installed.`);
+//     return { violations: [] };
+//   }
+
+//   const plugin = require(jsxA11yPath);
+//   const allRules = Object.keys(plugin.rules || {});
+//   console.log(
+//     `[${FILE_NAME}] -> jsx-a11y plugin loaded (v${plugin?.meta?.version || 'unknown'}), rules: ${allRules.length}`
+//   );
+
+//   try {
+//     // ✅ ESLint configuration (self-contained)
+//     const eslint = new ESLint({
+//       useEslintrc: false,
+//       baseConfig: {}, // must be object or undefined
+//       overrideConfig: {
+//         parser: require.resolve('@babel/eslint-parser'),
+//         parserOptions: {
+//           ecmaVersion: 2020,
+//           sourceType: 'module',
+//           ecmaFeatures: { jsx: true },
+//           requireConfigFile: false,
+//           babelOptions: { presets: [require.resolve('@babel/preset-react')] },
+//         },
+//         plugins: ['jsx-a11y'],
+//         extends: ['plugin:jsx-a11y/recommended'],
+//         rules: allRules.reduce((acc, ruleName) => {
+//           acc[`jsx-a11y/${ruleName}`] = 'error';
+//           return acc;
+//         }, {}),
+//       },
+//       resolvePluginsRelativeTo: path.dirname(jsxA11yPath),
+//     });
+
+//     console.log(`[${FILE_NAME}] Step 2: Running ESLint...`);
+//     const results = await eslint.lintText(code, { filePath: fileName });
+//     const messages = results[0]?.messages || [];
+//     console.log(`[${FILE_NAME}] <<< ESLint finished. Found ${messages.length} issue(s).`);
+
+//     // 🧩 Convert ESLint issues → LSP violations
+//     const violations = messages.map(m => {
+//       // Find human-readable rule description if available
+//       let readableDesc = m.message || 'Accessibility issue detected.';
+//       try {
+//         const ruleKey = m.ruleId?.replace('jsx-a11y/', '');
+//         const ruleMeta = plugin.rules?.[ruleKey]?.meta;
+//         if (ruleMeta?.docs?.description) {
+//           readableDesc = ruleMeta.docs.description;
+//         }
+//       } catch {
+//         // ignore metadata lookup failure
+//       }
+      
+
+//       return {
+//         id: m.ruleId || 'unknown',
+//         ruleId: m.ruleId || 'unknown',
+//         impact: m.severity === 2 ? 'serious' : 'moderate',
+//         description: readableDesc,
+//         // Keep the docs URL for tooltip/hover use (not displayed in Problems tab)
+//         helpUrl: m.ruleId
+//           ? `https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/tree/main/docs/rules/${m.ruleId.replace(
+//               'jsx-a11y/',
+//               ''
+//             )}.md`
+//           : '',
+//         nodes: [
+//           {
+//             line: m.line || 1,
+//             column: m.column || 1,
+//             endLine: m.endLine || m.line || 1,
+//             endColumn: m.endColumn || m.column || 1,
+//             html: code.split('\n')[m.line - 1]?.trim() || '',
+//           },
+//         ],
+//       };
+//     });
+//     console.log("this isssss:->",violations);
+
+//     console.log(`[${FILE_NAME}] -> Returning ${violations.length} grouped violation(s).`);
+//     return { violations };
+//   } catch (err) {
+//     console.error(`[${FILE_NAME}] XXX ESLint audit failed: ${err.message}`);
+//     console.error(err.stack);
+//     return { violations: [] };
+//   }
+// }
+
+// module.exports = { runEslintOnJsx };
+
+
+// 'use strict';
+
+// /**
+//  * JSX Accessibility Auditor (Final Version)
+//  * ------------------------------------------
+//  * Runs full a11y linting using ESLint + eslint-plugin-jsx-a11y.
+//  * Works inside VSCode LSP builds with esbuild bundling.
+//  */
+
+// const { ESLint } = require('eslint');
+// const path = require('path');
+
+// const FILE_NAME = 'jsxAuditor.js';
+
+// async function runEslintOnJsx(code, fileName) {
+//   console.log(`[${FILE_NAME}] >>> Starting ESLint A11y audit for: ${fileName}`);
+
+//   let jsxA11yPath;
+//   try {
+//     jsxA11yPath = require.resolve('eslint-plugin-jsx-a11y');
+//   } catch (e) {
+//     console.error(`[${FILE_NAME}] XXX Cannot find eslint-plugin-jsx-a11y. Make sure it's installed.`);
+//     return { violations: [] };
+//   }
+
+//   const plugin = require(jsxA11yPath);
+//   const allRules = Object.keys(plugin.rules || {});
+//   console.log(
+//     `[${FILE_NAME}] -> jsx-a11y plugin loaded (v${plugin?.meta?.version || 'unknown'}), rules: ${allRules.length}`
+//   );
+
+//   try {
+//     // ✅ ESLint configuration (no baseConfig:false)
+//     const eslint = new ESLint({
+//       useEslintrc: false,
+//       baseConfig: {}, // <--- ✅ must be an object or undefined
+//       overrideConfig: {
+//         parser: require.resolve('@babel/eslint-parser'),
+//         parserOptions: {
+//           ecmaVersion: 2020,
+//           sourceType: 'module',
+//           ecmaFeatures: { jsx: true },
+//           requireConfigFile: false, // ✅ no need for .babelrc
+//           babelOptions: { presets: [require.resolve('@babel/preset-react')] },
+//         },
+//         plugins: ['jsx-a11y'],
+//         extends: ['plugin:jsx-a11y/recommended'],
+//         rules: allRules.reduce((acc, r) => {
+//           acc[`jsx-a11y/${r}`] = 'error';
+//           return acc;
+//         }, {}),
+//       },
+//       resolvePluginsRelativeTo: path.dirname(jsxA11yPath),
+//     });
+
+//     console.log(`[${FILE_NAME}] Step 2: Running ESLint...`);
+//     const results = await eslint.lintText(code, { filePath: fileName });
+//     const messages = results[0]?.messages || [];
+//     console.log(`[${FILE_NAME}] <<< ESLint finished. Found ${messages.length} issue(s).`);
+
+//     // 🧩 Convert ESLint issues → LSP violations
+//     const violations = messages.map(m => ({
+//       id: m.ruleId || 'unknown',
+//       ruleId: m.ruleId || 'unknown',
+//       impact: m.severity === 2 ? 'serious' : 'moderate',
+//       description: m.message || 'Accessibility issue detected.',
+//       help: m.ruleId
+//         ? `https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/tree/main/docs/rules/${m.ruleId.replace(
+//             'jsx-a11y/',
+//             ''
+//           )}.md`
+//         : '',
+//       nodes: [
+//         {
+//           line: m.line || 1,
+//           column: m.column || 1,
+//           endLine: m.endLine || m.line || 1,
+//           endColumn: m.endColumn || m.column || 1,
+//           html: code.split('\n')[m.line - 1]?.trim() || '',
+//         },
+//       ],
+//     }));
+
+//     console.log(`[${FILE_NAME}] -> Returning ${violations.length} grouped violation(s).`);
+//     return { violations };
+//   } catch (err) {
+//     console.error(`[${FILE_NAME}] XXX ESLint audit failed: ${err.message}`);
+//     console.error(err.stack);
+//     return { violations: [] };
+//   }
+// }
+
+// module.exports = { runEslintOnJsx };
+
+
+
+
+
+
+
+
+// 'use strict';
+
+// const { JSDOM } = require('jsdom');
+// const fs = require('fs');
+// const path = require('path');
+// const parser = require('@babel/parser');
+// const traverse = require('@babel/traverse').default;
+// const generator = require('@babel/generator').default;
+// const t = require('@babel/types');
+
+// const FILE_NAME = 'jsxAuditor.js';
+// const AXE_PATH = path.join(__dirname, 'axe.min.js');
+
+// /**
+//  * Transforms a JSX string into an HTML string with embedded source location attributes.
+//  * @param {string} code The raw JSX code.
+//  * @returns {string} An HTML-compatible string.
+//  */
+// function transformJsxToAugmentedHtml(code) {
+//     console.log(`[${FILE_NAME}] -> TRANSFORM: Starting JSX to HTML transformation.`);
+//     let ast;
+//     try {
+//         console.log(`[${FILE_NAME}] --> Step 1: Parsing JSX/TSX code with Babel...`);
+//         ast = parser.parse(code, {
+//             sourceType: 'module',
+//             plugins: ['jsx', 'typescript'], // Enable both JSX and TypeScript syntax
+//         });
+//         console.log(`[${FILE_NAME}] ---> Babel parsing successful.`);
+//     } catch (error) {
+//         console.error(`[${FILE_NAME}] XXX Babel parsing FAILED: ${error.message}`);
+//         return ''; // Fail gracefully
+//     }
+
+//     let elementsModified = 0;
+//     console.log(`[${FILE_NAME}] --> Step 2: Traversing AST to inject source location attributes...`);
+//     traverse(ast, {
+//         JSXOpeningElement(path) {
+//             if (!path.node.loc) return; // Guard against nodes without location info
+//             const { line, column } = path.node.loc.start;
+            
+//             // Inject data attributes for source mapping
+//             path.node.attributes.push(t.jsxAttribute(t.jsxIdentifier('data-source-line'), t.stringLiteral(String(line))));
+//             path.node.attributes.push(t.jsxAttribute(t.jsxIdentifier('data-source-column'), t.stringLiteral(String(column + 1))));
+
+//             // Convert JSX-specific attributes to standard HTML
+//             path.node.attributes.forEach(attr => {
+//                 if (t.isJSXAttribute(attr)) {
+//                     if (attr.name.name === 'className') attr.name.name = 'class';
+//                     else if (attr.name.name === 'htmlFor') attr.name.name = 'for';
+//                 }
+//             });
+//             elementsModified++;
+//         }
+//     });
+//     console.log(`[${FILE_NAME}] ---> Injected attributes into ${elementsModified} element(s).`);
+
+//     console.log(`[${FILE_NAME}] --> Step 3: Finding renderable root JSX elements...`);
+//     const renderableRoots = [];
+//     traverse(ast, {
+//         // Strategy 1: Find JSX in return statements of functions
+//         ReturnStatement(path) {
+//             if (path.node.argument && (t.isJSXElement(path.node.argument) || t.isJSXFragment(path.node.argument))) {
+//                 renderableRoots.push(path.node.argument);
+//             }
+//         },
+//         // Strategy 2: Find JSX returned directly from arrow functions
+//         ArrowFunctionExpression(path) {
+//              if (path.node.body && (t.isJSXElement(path.node.body) || t.isJSXFragment(path.node.body))) {
+//                 renderableRoots.push(path.node.body);
+//             }
+//         },
+//         // Strategy 3: Find top-level JSX elements (e.g., in storybooks)
+//         ExpressionStatement(path) {
+//             if (path.parent.type === 'Program' && (t.isJSXElement(path.node.expression) || t.isJSXFragment(path.node.expression))) {
+//                 renderableRoots.push(path.node.expression);
+//             }
+//         }
+//     });
+
+//     // Fallback strategy if no roots were found via return statements
+//     if (renderableRoots.length === 0) {
+//         console.log(`[${FILE_NAME}] ---> No roots found in return statements. Applying fallback strategy to find top-level elements.`);
+//         traverse(ast, {
+//             'JSXElement|JSXFragment'(path) {
+//                 // Find the outermost JSX elements that are not children of other JSX elements
+//                 if (!path.findParent((p) => p.isJSXElement() || p.isJSXFragment())) {
+//                     renderableRoots.push(path.node);
+//                 }
+//             }
+//         });
+//     }
+    
+//     console.log(`[${FILE_NAME}] ---> Found ${renderableRoots.length} potential root element(s).`);
+//     const uniqueRoots = [...new Set(renderableRoots)];
+//     console.log(`[${FILE_NAME}] --> Step 4: Generating HTML from ${uniqueRoots.length} unique root(s).`);
+
+//     const finalHtml = uniqueRoots.map(node => generator(node, { comments: false }).code.replace(/;$/, '')).join('\n');
+//     console.log(`[${FILE_NAME}] -> TRANSFORM: JSX transformation complete.`);
+//     return finalHtml;
+// }
+
+// /**
+//  * The main audit function. It runs the full analysis pipeline.
+//  * @param {string} text The original JSX code from the editor.
+//  * @param {string} fileName The name of the file being audited.
+//  * @returns {Promise<{violations: Array<object>}>} A list of violations.
+//  */
+// async function runEslintOnJsx(text, fileName) {
+//     console.log(`[${FILE_NAME}] >>> Starting Axe audit for JSX file: ${fileName}`);
+    
+//     console.log(`[${FILE_NAME}] Step 1: Verifying presence of axe-core script at ${AXE_PATH}...`);
+//     if (!fs.existsSync(AXE_PATH)) {
+//         console.warn(`[${FILE_NAME}] CRITICAL: axe.min.js not found at ${AXE_PATH}. Skipping JSX audit.`);
+//         return { violations: [] };
+//     }
+//     console.log(`[${FILE_NAME}] -> axe.min.js found.`);
+
+//     console.log(`[${FILE_NAME}] Step 2: Transforming JSX to augmented HTML...`);
+//     const augmentedHtml = transformJsxToAugmentedHtml(text);
+
+//     if (!augmentedHtml.trim()) {
+//         console.log(`[${FILE_NAME}] -> No renderable JSX content found in ${fileName}. Skipping Axe audit.`);
+//         return { violations: [] };
+//     }
+//     console.log(`[${FILE_NAME}] -> JSX transformed successfully. Augmented HTML length: ${augmentedHtml.length}`);
+
+//     try {
+//         console.log(`[${FILE_NAME}] Step 3: Setting up JSDOM environment and injecting axe-core...`);
+//         const axeScript = fs.readFileSync(AXE_PATH, 'utf8');
+//         const htmlWrapper = `<!DOCTYPE html><html><body>${augmentedHtml}</body></html>`;
+//         const dom = new JSDOM(htmlWrapper, { runScripts: 'dangerously' });
+//         const { window } = dom;
+
+//         const scriptElement = window.document.createElement('script');
+//         scriptElement.textContent = axeScript;
+//         window.document.head.appendChild(scriptElement);
+
+//         console.log(`[${FILE_NAME}] -> Waiting for axe-core to initialize in JSDOM...`);
+//         await new Promise((resolve, reject) => {
+//             const timeout = setTimeout(() => reject(new Error('Timeout waiting for axe-core to load in JSDOM')), 5000);
+//             const interval = setInterval(() => {
+//                 if (window.axe) {
+//                     clearInterval(interval);
+//                     clearTimeout(timeout);
+//                     console.log(`[${FILE_NAME}] -> axe-core initialized successfully.`);
+//                     resolve();
+//                 }
+//             }, 50);
+//         });
+
+//         const axeOptions = {
+//             rules: {
+//                 'region': { enabled: false },
+//                 'color-contrast': { enabled: false }
+//             }
+//         };
+//         console.log(`[${FILE_NAME}] Step 4: Running axe.run() with options:`, JSON.stringify(axeOptions));
+//         const results = await window.axe.run(window.document.body, axeOptions);
+        
+//         console.log(`[${FILE_NAME}] <<< Axe audit completed. Found ${results.violations.length} raw violation(s).`);
+
+//         console.log(`[${FILE_NAME}] Step 5: Processing and mapping violations back to source code...`);
+//         // Get the entire augmented HTML content for string search fallback
+//         const augmentedHtmlContent = dom.window.document.body.innerHTML; 
+
+//         // Collect all violations before filtering
+//         const rawViolations = results.violations.flatMap(violation =>
+//             violation.nodes.map(node => {
+//                 const selector = node.target[0];
+//                 console.log(`[${FILE_NAME}] --> Processing violation '${violation.id}' on selector '${selector}'`);
+                
+//                 let line = 0, column = 0; // Initialize to 0, indicating no source found yet
+                
+//                 // 1. Primary Attempt: Use JSDOM's querySelector
+//                 const violatingElement = window.document.querySelector(selector);
+
+//                 if (violatingElement) {
+//                     line = parseInt(violatingElement.getAttribute('data-source-line'), 10) || 0;
+//                     column = parseInt(violatingElement.getAttribute('data-source-column'), 10) || 0;
+
+//                     if (line > 0) { // Only proceed if a valid line number was read
+//                         console.log(`[${FILE_NAME}] ---> Element found via JSDOM. Mapped to Line: ${line}, Column: ${column}.`);
+//                     } else {
+//                         line = 0; column = 0; // Reset for fallback if data attribute read failed
+//                     }
+//                 }
+                
+//                 // 2. Fallback Attempt: Search the augmented HTML string if no source was found yet
+//                 if (line === 0) {
+//                     console.warn(`[${FILE_NAME}] ---> WARN: JSDOM failed or returned no source. Attempting string search...`);
+                    
+//                     // Prepare HTML snippet for robust regex search
+//                     const htmlSnippet = node.html.replace(/\s+/g, '\\s*'); 
+                    
+//                     // Regex to find the snippet and capture the injected data-source-line attribute
+//                     const regex = new RegExp(
+//                         `(<[a-zA-Z0-9]+[^>]*?${htmlSnippet.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}[^>]*?data-source-line="(\\d+)"[^>]*?>)`, 
+//                         'i'
+//                     );
+
+//                     const match = augmentedHtmlContent.match(regex);
+                    
+//                     if (match && match[2]) {
+//                         line = parseInt(match[2], 10);
+//                         column = 1; // Default column for string search
+//                         console.log(`[${FILE_NAME}] ---> Element found via string search. Mapped to Line: ${line}, Column: ${column}.`);
+//                     } else {
+//                         // Final unmappable default to 1, 1. These will be filtered.
+//                         line = 1; column = 1;
+//                         console.warn(`[${FILE_NAME}] ---> WARN: Could not map element to source via any method. Defaulting to L: ${line}, C: ${column}.`);
+//                     }
+//                 }
+
+//                 // If mapping failed, ensure it's 1,1 for consistency before filtering
+//                 if (line === 0) { line = 1; column = 1; }
+
+//                 return {
+//                     id: violation.id,
+//                     impact: violation.impact,
+//                     description: violation.description,
+//                     help: violation.help,
+//                     nodes: [{ line, column, html: node.html }],
+//                 };
+//             })
+//         );
+        
+//         // --------------------------------------------------------------------------------
+//         // FINAL FIX: Filter out violations that resolved to the default Line 1.
+//         // This ensures only violations tied to specific JSX lines are reported.
+//         // --------------------------------------------------------------------------------
+//         const violations = rawViolations.filter(v => v.nodes[0].line > 1);
+
+//         console.log(`[${FILE_NAME}] -> Finished processing. Returning ${violations.length} mapped violation(s).`);
+        
+//         return { violations };
+//     } catch (err) {
+//         console.error(`[${FILE_NAME}] XXX Unrecoverable error during axe-core analysis for ${fileName}: ${err.message}`);
+//         console.error(`[${FILE_NAME}] -> Error Stack: ${err.stack}`);
+//         return { violations: [] };
+//     }
+// }
+
+// module.exports = {
+//     runEslintOnJsx
+// };
+
+

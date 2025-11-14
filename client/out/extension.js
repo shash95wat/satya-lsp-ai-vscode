@@ -18252,7 +18252,7 @@ var require_DashboardPanel = __commonJS({
       _getWebviewTemplate(webview) {
         const dashboardPath = vscode2.Uri.joinPath(this._extensionUri, "client", "out", "dashboard.html");
         if (!fs.existsSync(dashboardPath.fsPath)) {
-          return `<h1>Dashboard HTML Not Found</h1><p>Please create the file: client/src/dashboard.html.</p>`;
+          return `<h1>Dashboard HTML Not Found</h1><p>Please create the file: client/out/dashboard.html.</p>`;
         }
         let htmlContent = fs.readFileSync(dashboardPath.fsPath, "utf8");
         const resourceUri = webview.asWebviewUri(vscode2.Uri.joinPath(this._extensionUri, "client", "out"));

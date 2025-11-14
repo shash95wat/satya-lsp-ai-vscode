@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Inline Fix</title>
 
-    <!-- CSP adjusted for VS Code webview -->
     <meta http-equiv="Content-Security-Policy"
           content="default-src 'none'; font-src data:; style-src 'unsafe-inline' {{resourcePath}}; script-src 'unsafe-inline';">
 
@@ -148,14 +147,14 @@
             <span id="diagnosticMsg" class="loading">Loading...</span>
         </div>
 
-        <div class="code-box" id="codeBox" contenteditable="true" spellcheck="false">
+        <div class="code-box" id="codeBox" contenteditable="true" spellcheck="false" aria-labelledby="diagnosticMsg" role="textbox">
             <code id="fixContent">AI-suggested fix will appear here...</code>
         </div>
 
         <div class="controls">
-            <button id="acceptBtn" title="Apply the current fix">✅ Accept</button>
-            <button id="regenerateBtn" title="Get a new suggestion">🔄 Regenerate</button>
-            <button id="closeBtn" title="Discard and close">❌ Discard</button>
+            <button id="acceptBtn" aria-label="Accept fix and apply">✅ Accept</button>
+            <button id="regenerateBtn" aria-label="Regenerate new suggestion">🔄 Regenerate</button>
+            <button id="closeBtn" aria-label="Discard suggestion and close">❌ Discard</button>
         </div>
     </div>
 

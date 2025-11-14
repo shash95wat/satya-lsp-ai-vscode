@@ -39,7 +39,17 @@
         "title": "Satya A11y Linter: Open Dashboard",
         "category": "Satya A11y"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Satya A11y Linter Settings",
+      "properties": {
+        "satyaA11yLinter.enableOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable Satya A11y Linter automatically when VS Code starts."
+        }
+      }
+    }
   },
   "scripts": {
     "clean": "rimraf out",

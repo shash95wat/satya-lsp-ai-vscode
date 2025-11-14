@@ -8,11 +8,12 @@
   },
   "scripts": {
     "clean": "rimraf out",
-    "build": "node esbuild.config.js",
+    "build": "node esbuild.config.js && node scripts/copyDeps.js",
     "vscode:prepublish": "npm run build"
   },
   "dependencies": {
     "@angular-eslint/template-parser": "^17.3.0",
+    "@babel/eslint-parser": "^7.28.5",
     "@babel/generator": "^7.24.7",
     "@babel/parser": "^7.24.7",
     "@babel/traverse": "^7.24.7",
@@ -22,7 +23,8 @@
     "@vue/compiler-sfc": "^3.4.29",
     "angular-html-parser": "^9.3.0",
     "axe-core": "^4.9.1",
-    "eslint": "^8.57.0",
+    "eslint": "^8.57.1",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
     "jsdom": "^22.1.0",
     "node-fetch": "^2.7.0",
     "svelte": "^4.2.15",

@@ -127,7 +127,7 @@ class DashboardPanel {
         
         
         if (!fs.existsSync(dashboardPath.fsPath)) {
-            return `<h1>Dashboard HTML Not Found</h1><p>Please create the file: client/src/dashboard.html.</p>`;
+            return `<h1>Dashboard HTML Not Found</h1><p>Please create the file: client/out/dashboard.html.</p>`;
         }
         
         let htmlContent = fs.readFileSync(dashboardPath.fsPath, 'utf8');
