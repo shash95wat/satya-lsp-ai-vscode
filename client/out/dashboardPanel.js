@@ -152,6 +152,8 @@ class DashboardPanel {
      */
     _pushDataToWebview(issues, decTypes = null) {
         // --- Data Processing (must occur in the extension host process) ---
+        const fileName = issues?.[0]?.uri ? path.basename(issues[0].uri) : "No file";
+
         const issueData = (issues || []).map((iss, idx) => ({
             impact: (iss.violation && iss.violation.impact) ? iss.violation.impact : 'minor',
             help: (iss.violation && iss.violation.help) ? iss.violation.help : '',
@@ -170,7 +172,8 @@ class DashboardPanel {
         // Send the message to the Webview JavaScript listener
         this._panel.webview.postMessage({
             command: 'updateData',
-            issueData: issueData
+            issueData: issueData,
+            fileName: fileName
         });
 
         // 💡 Update the temporary data cache with the data that was just pushed.

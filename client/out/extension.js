@@ -18270,6 +18270,7 @@ var require_DashboardPanel = __commonJS({
        * @param {any} decTypes (added as an argument)
        */
       _pushDataToWebview(issues, decTypes = null) {
+        const fileName = issues?.[0]?.uri ? path2.basename(issues[0].uri) : "No file";
         const issueData = (issues || []).map((iss, idx) => ({
           impact: iss.violation && iss.violation.impact ? iss.violation.impact : "minor",
           help: iss.violation && iss.violation.help ? iss.violation.help : "",
@@ -18286,7 +18287,8 @@ var require_DashboardPanel = __commonJS({
         }));
         this._panel.webview.postMessage({
           command: "updateData",
-          issueData
+          issueData,
+          fileName
         });
         this._temporaryDataCache = { issues, decTypes };
       }
