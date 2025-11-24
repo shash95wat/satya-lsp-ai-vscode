@@ -18,6 +18,12 @@
     "AI Tools"
   ],
   "main": "./client/out/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "virtualDocumentProvider": true
+  },
   "activationEvents": [
     "onLanguage:html",
     "onLanguage:javascript",
@@ -30,16 +36,39 @@
     "server"
   ],
   "scripts": {
-    "install-all": "npm install --workspaces",
-    "clean": "rimraf client/out server/out",
-    "build": "npm run build -w client && npm run build -w server",
-    "vscode:prepublish": "npm run build",
-    "package": "vsce package"
+    "clean": "rimraf client/out server/out ",
+    "build": "npm run build --workspace=client && npm run build --workspace=server",
+    "package": "vsce package",
+    "publish": "vsce publish"
   },
   "devDependencies": {
     "@types/vscode": "^1.80.0",
     "rimraf": "^6.0.1",
-    "vsce": "^1.97.0"
+    "vsce": "^1.97.0",
+    "@babel/core": "^7.28.5",
+    "@babel/preset-react": "^7.28.5"
+  },
+  "dependencies": {
+    "vscode-languageserver": "^9.0.1",
+    "vscode-languageserver-textdocument": "^1.0.12",
+    "eslint": "^8.57.1",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "@babel/eslint-parser": "^7.28.5",
+    "@typescript-eslint/parser": "^7.8.0",
+    "axe-core": "^4.9.1",
+    "jsdom": "^22.1.0",
+    "angular-html-parser": "^9.3.0",
+    "vue-eslint-parser": "^9.4.2",
+    "@angular-eslint/template-parser": "^17.3.0",
+    "@babel/generator": "^7.24.7",
+    "@babel/parser": "^7.24.7",
+    "@babel/traverse": "^7.24.7",
+    "@babel/types": "^7.24.7",
+    "@vue/compiler-dom": "^3.4.29",
+    "@vue/compiler-sfc": "^3.4.29",
+    "node-fetch": "^2.7.0",
+    "svelte": "^4.2.15",
+    "typescript": "^5.4.5"
   },
   "contributes": {
     "commands": [
@@ -49,9 +78,9 @@
         "category": "Satya A11y"
       },
       {
-        "command": "satyaA11yLinter.toggleEnabled", 
-        "title": "Satya A11y Linter: Toggle Enabled/Disabled", 
-        "category": "Satya A11y" 
+        "command": "satyaA11yLinter.toggleEnabled",
+        "title": "Satya A11y Linter: Toggle Enabled/Disabled",
+        "category": "Satya A11y"
       },
       {
         "command": "satyaA11yLinter.openDashboard",
@@ -66,7 +95,7 @@
           "type": "boolean",
           "default": true,
           "description": "Enable or disable the Satya A11y Linter extension functionality.",
-          "scope": "resource" 
+          "scope": "resource"
         },
         "satyaA11y.modelProvider": {
           "type": "string",
@@ -92,9 +121,5 @@
         }
       }
     }
-  },
-  "dependencies": {
-    "@babel/core": "^7.28.5",
-    "@babel/preset-react": "^7.28.5"
   }
 }

@@ -63,5 +63,8 @@
   "devDependencies": {
     "esbuild": "^0.25.11",
     "rimraf": "^6.0.1"
-  }
+  },
+  "extensionDependencies": [
+  "vscode.vscode-languageserver"   
+]
 }
