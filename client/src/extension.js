@@ -8,14 +8,15 @@ const LanguageClientNode = require('vscode-languageclient/node');
 const { LanguageClient, TransportKind } = LanguageClientNode;
 
 // --- Custom Imports ---
-const { showInlineWidget } = require('./widgetManager');
+// const { showInlineWidget } = require('./widgetManager'); // REMOVED: Replaced by Inline Chat
 // Note: DashboardPanel.js now requires data to be passed to its show() method.
-const { DashboardPanel } = require('./DashboardPanel'); 
+const { DashboardPanel } = require('./DashboardPanel');
+const { registerChatParticipant } = require('./chatParticipant');
 
 // --- Constants ---
 const APPLY_AI_FIX_COMMAND = 'satyaA11yLinter.previewAndApplyFix';
-const OPEN_DASHBOARD_COMMAND = 'satyaA11yLinter.openDashboard'; 
-const TOGGLE_EXTENSION_COMMAND = 'satyaA11yLinter.toggleEnabled'; 
+const OPEN_DASHBOARD_COMMAND = 'satyaA11yLinter.openDashboard';
+const TOGGLE_EXTENSION_COMMAND = 'satyaA11yLinter.toggleEnabled';
 const DASHBOARD_UPDATE_NOTIFICATION = 'satyaA11yLinter/updateDashboard';
 const CLIENT_LOG_PREFIX = '[LSPClient]';
 
@@ -46,22 +47,22 @@ function checkConfiguration() {
 function registerStatusBarItem(context) {
     // 1. Status Bar Item for TOGGLE (Priority 100, always visible)
     if (!statusBarItemToggle) {
-        statusBarItemToggle = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100); 
+        statusBarItemToggle = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
         statusBarItemToggle.command = TOGGLE_EXTENSION_COMMAND;
         context.subscriptions.push(statusBarItemToggle);
     }
-    
-    statusBarItemToggle.tooltip = isExtensionEnabled 
-        ? 'Click to Disable Satya A11y Linter' 
+
+    statusBarItemToggle.tooltip = isExtensionEnabled
+        ? 'Click to Disable Satya A11y Linter'
         : 'Click to Enable Satya A11y Linter (Reload required)';
-    statusBarItemToggle.text = isExtensionEnabled 
-        ? '$(check) A11y Linter' 
+    statusBarItemToggle.text = isExtensionEnabled
+        ? '$(check) A11y Linter'
         : '$(circle-slash) A11y Linter';
     statusBarItemToggle.show();
 
     // 2. Status Bar Item for DASHBOARD (Priority 99, visible only when enabled)
     if (!statusBarItemDashboard) {
-        statusBarItemDashboard = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99); 
+        statusBarItemDashboard = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99);
         statusBarItemDashboard.command = OPEN_DASHBOARD_COMMAND;
         statusBarItemDashboard.text = '$(dashboard) Dashboard';
         statusBarItemDashboard.tooltip = 'Open Satya A11y Linter Dashboard';
@@ -83,10 +84,10 @@ async function toggleExtension(context) {
     const config = vscode.workspace.getConfiguration('satyaA11y');
     const currentState = config.get('enabled', true);
     const newState = !currentState;
-    
+
     // 1. Update the configuration setting
     await config.update('enabled', newState, vscode.ConfigurationTarget.Global);
-    
+
     // 2. Stop/Start client and notify user
     if (newState) {
         vscode.window.showInformationMessage('Satya A11y Linter **Enabled**. Please reload the window for full effect.', 'Reload Window')
@@ -117,14 +118,14 @@ async function activate(context) {
     console.log(`${CLIENT_LOG_PREFIX} 🚀 Activating Satya A11y Linter client...`);
 
     // --- 0. Initial Setup & State Check ---
-    checkConfiguration(); 
-    registerStatusBarItem(context); 
+    checkConfiguration();
+    registerStatusBarItem(context);
 
     if (!isExtensionEnabled) {
         vscode.window.showInformationMessage('Satya A11y Linter is currently disabled. Click the status bar item to enable it.');
         console.log(`${CLIENT_LOG_PREFIX} Extension is disabled. Aborting LSP client start.`);
-        registerCommands(context); 
-        return; 
+        registerCommands(context);
+        return;
     }
 
     vscode.window.showInformationMessage('Satya A11y Linter client is initializing...');
@@ -178,28 +179,28 @@ async function activate(context) {
                 if (!data || !data.issues) {
                     return;
                 }
-                
+
                 // Get the URI of the current active text editor
                 const activeEditor = vscode.window.activeTextEditor;
                 const activeFileUri = activeEditor ? activeEditor.document.uri.toString() : null;
 
                 let issuesForActiveFile = [];
-                
+
                 if (activeFileUri) {
                     // Filter issues to include only those for the active file URI
-                    issuesForActiveFile = data.issues.filter(issue => 
+                    issuesForActiveFile = data.issues.filter(issue =>
                         issue.uri === activeFileUri
                     );
                 } else {
                     // If no file is active, cache empty issues
-                    issuesForActiveFile = []; 
+                    issuesForActiveFile = [];
                 }
 
                 // 🚀 CRITICAL FIX: CACHE the filtered data globally. 
                 // DO NOT interact with DashboardPanel.createInstance() or setData() here.
                 globalDashboardData = {
-                    results: data.results, 
-                    issues: issuesForActiveFile, 
+                    results: data.results,
+                    issues: issuesForActiveFile,
                     decTypes: data.decTypes
                 };
 
@@ -208,7 +209,7 @@ async function activate(context) {
                 // Update issue count and show notification
                 if (issuesCount !== lastIssueCount) {
                     lastIssueCount = issuesCount;
-                    vscode.window.showInformationMessage( 
+                    vscode.window.showInformationMessage(
                         `Found ${issuesCount} accessibility issue(s) in the current file. View details in the dashboard.`
                     );
                 }
@@ -218,6 +219,7 @@ async function activate(context) {
         });
 
         // --- 4. Register Commands (Including Toggle Command) ---
+        registerChatParticipant(context);
         registerCommands(context);
 
 
@@ -243,14 +245,19 @@ function registerCommands(context) {
     const applyFixCommand = vscode.commands.registerCommand(
         APPLY_AI_FIX_COMMAND,
         (originalUri, range, initialFixedText, originalCode, diagnosticMessage) => {
-            showInlineWidget(
-                context,
-                originalUri,
-                range,
-                initialFixedText,
-                originalCode,
-                diagnosticMessage
-            );
+            // 🚀 NEW: Trigger Inline Chat instead of custom widget
+
+            // Select the range first
+            const editor = vscode.window.activeTextEditor;
+            if (editor) {
+                const selection = new vscode.Selection(range.start.line, range.start.character, range.end.line, range.end.character);
+                editor.selection = selection;
+
+                // Trigger Inline Chat with a preset query
+                vscode.commands.executeCommand('inlineChat.start', {
+                    initialQuery: `@satya Fix this accessibility issue: ${diagnosticMessage}`
+                });
+            }
         }
     );
     context.subscriptions.push(applyFixCommand);
@@ -262,7 +269,7 @@ function registerCommands(context) {
             // This is executed when the user clicks the Status Bar button
             const instance = DashboardPanel.createInstance(context.extensionUri);
             // CRITICAL FIX: Pass the cached data to the instance's show method.
-            instance.show(globalDashboardData); 
+            instance.show(globalDashboardData);
         }
     );
     context.subscriptions.push(dashboardCommand);
@@ -279,7 +286,7 @@ async function deactivate() {
     if (statusBarItemDashboard) {
         statusBarItemDashboard.hide();
     }
-    
+
     if (!client) {
         console.warn(`${CLIENT_LOG_PREFIX} No client to stop.`);
         return;
@@ -316,7 +323,7 @@ module.exports = {
 
 // // --- Constants ---
 // const APPLY_AI_FIX_COMMAND = 'satyaA11yLinter.previewAndApplyFix';
-// const OPEN_DASHBOARD_COMMAND = 'satyaA11yLinter.openDashboard'; 
+// const OPEN_DASHBOARD_COMMAND = 'satyaA11yLinter.openDashboard';
 // const DASHBOARD_UPDATE_NOTIFICATION = 'satyaA11yLinter/updateDashboard';
 // const CLIENT_LOG_PREFIX = '[LSPClient]';
 
