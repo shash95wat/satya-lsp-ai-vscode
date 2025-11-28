@@ -1,115 +1,115 @@
 {
-  "name": "a11y-linter-client",
-  "displayName": "Satya A11y Linter (Client)",
-  "description": "VS Code client for the Satya Accessibility Linter (LSP + AI). Connects to the LSP server to analyze accessibility issues in HTML, JS/TS, React, Vue, and Svelte files.",
-  "version": "1.0.0",
-  "publisher": "shash95wat",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/shash95wat/satya-a11y-linter-lsp"
-  },
-  "engines": {
-    "vscode": "^1.84.0"
-  },
-  "categories": [
-    "Linters",
-    "Programming Languages",
-    "AI"
-  ],
-  "activationEvents": [
-    "onLanguage:html",
-    "onLanguage:javascript",
-    "onLanguage:javascriptreact",
-    "onLanguage:typescriptreact",
-    "onLanguage:vue",
-    "onLanguage:svelte",
-    "onCommand:satyaA11yLinter.previewAndApplyFix",
-    "onCommand:satyaA11yLinter.openDashboard"
-  ],
-  "main": "./out/extension.js",
-  "contributes": {
-    "commands": [
-      {
-        "command": "satyaA11yLinter.previewAndApplyFix",
-        "title": "Satya A11y Linter: Preview & Apply AI Fix",
-        "category": "Satya A11y"
-      },
-      {
-        "command": "satyaA11yLinter.openDashboard",
-        "title": "Satya A11y Linter: Open Dashboard",
-        "category": "Satya A11y"
-      },
-      {
-        "command": "satya.applyFix",
-        "title": "Apply Fix",
-        "icon": "$(check)"
-      },
-      {
-        "command": "satya.regenerateFix",
-        "title": "Regenerate",
-        "icon": "$(refresh)"
-      },
-      {
-        "command": "satya.discardFix",
-        "title": "Discard",
-        "icon": "$(close)"
-      },
-      {
-        "command": "satya.replyToThread",
-        "title": "Reply",
-        "icon": "$(reply)"
-      }
-    ],
-    "menus": {
-      "comments/comment/title": [
-        {
-          "command": "satya.replyToThread",
-          "group": "inline@0",
-          "when": "comment.contextValue == 'satyaAiComment'"
-        },
-        {
-          "command": "satya.applyFix",
-          "group": "inline@1",
-          "when": "comment.contextValue == 'satyaAiComment'"
-        },
-        {
-          "command": "satya.regenerateFix",
-          "group": "inline@2",
-          "when": "comment.contextValue == 'satyaAiComment'"
-        },
-        {
-          "command": "satya.discardFix",
-          "group": "inline@3",
-          "when": "comment.contextValue == 'satyaAiComment'"
-        }
-      ]
+    "name": "a11y-linter-client",
+    "displayName": "Satya A11y Linter (Client)",
+    "description": "VS Code client for the Satya Accessibility Linter (LSP + AI). Connects to the LSP server to analyze accessibility issues in HTML, JS/TS, React, Vue, and Svelte files.",
+    "version": "1.0.0",
+    "publisher": "shash95wat",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/shash95wat/satya-a11y-linter-lsp"
     },
-    "configuration": {
-      "title": "Satya A11y Linter Settings",
-      "properties": {
-        "satyaA11yLinter.enableOnStartup": {
-          "type": "boolean",
-          "default": true,
-          "description": "Enable Satya A11y Linter automatically when VS Code starts."
+    "engines": {
+        "vscode": "^1.84.0"
+    },
+    "categories": [
+        "Linters",
+        "Programming Languages",
+        "AI"
+    ],
+    "activationEvents": [
+        "onLanguage:html",
+        "onLanguage:javascript",
+        "onLanguage:javascriptreact",
+        "onLanguage:typescriptreact",
+        "onLanguage:vue",
+        "onLanguage:svelte",
+        "onCommand:satyaA11yLinter.previewAndApplyFix",
+        "onCommand:satyaA11yLinter.openDashboard"
+    ],
+    "main": "./out/extension.js",
+    "contributes": {
+        "commands": [
+            {
+                "command": "satyaA11yLinter.previewAndApplyFix",
+                "title": "Satya A11y Linter: Preview & Apply AI Fix",
+                "category": "Satya A11y"
+            },
+            {
+                "command": "satyaA11yLinter.openDashboard",
+                "title": "Satya A11y Linter: Open Dashboard",
+                "category": "Satya A11y"
+            },
+            {
+                "command": "satya.applyFix",
+                "title": "Apply Fix",
+                "icon": "$(check)"
+            },
+            {
+                "command": "satya.regenerateFix",
+                "title": "Regenerate",
+                "icon": "$(refresh)"
+            },
+            {
+                "command": "satya.discardFix",
+                "title": "Discard",
+                "icon": "$(close)"
+            },
+            {
+                "command": "satya.replyToThread",
+                "title": "Reply",
+                "icon": "$(reply)"
+            }
+        ],
+        "menus": {
+            "comments/comment/title": [
+                {
+                    "command": "satya.replyToThread",
+                    "group": "inline@0",
+                    "when": "comment.contextValue == 'satyaAiComment'"
+                },
+                {
+                    "command": "satya.applyFix",
+                    "group": "inline@1",
+                    "when": "comment.contextValue == 'satyaAiComment'"
+                },
+                {
+                    "command": "satya.regenerateFix",
+                    "group": "inline@2",
+                    "when": "comment.contextValue == 'satyaAiComment'"
+                },
+                {
+                    "command": "satya.discardFix",
+                    "group": "inline@3",
+                    "when": "comment.contextValue == 'satyaAiComment'"
+                }
+            ]
+        },
+        "configuration": {
+            "title": "Satya A11y Linter Settings",
+            "properties": {
+                "satyaA11yLinter.enableOnStartup": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Enable Satya A11y Linter automatically when VS Code starts."
+                }
+            }
         }
-      }
-    }
-  },
-  "scripts": {
-    "clean": "rimraf out",
-    "build": "node esbuild.config.js",
-    "watch": "npm run build -- --watch",
-    "vscode:prepublish": "npm run build"
-  },
-  "dependencies": {
-    "vscode-languageclient": "^9.0.1"
-  },
-  "devDependencies": {
-    "esbuild": "^0.25.11",
-    "rimraf": "^6.0.1"
-  },
-  "extensionDependencies": [
-    "vscode.vscode-languageserver"
-  ]
+    },
+    "scripts": {
+        "clean": "rimraf out",
+        "build": "node esbuild.config.js",
+        "watch": "npm run build -- --watch",
+        "vscode:prepublish": "npm run build"
+    },
+    "dependencies": {
+        "vscode-languageclient": "^9.0.1"
+    },
+    "devDependencies": {
+        "esbuild": "^0.25.11",
+        "rimraf": "^6.0.1"
+    },
+    "extensionDependencies": [
+        "vscode.vscode-languageserver"
+    ]
 }
