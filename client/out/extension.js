@@ -17981,179 +17981,6 @@ var require_node3 = __commonJS({
   }
 });
 
-// src/widgetManager.js
-var require_widgetManager = __commonJS({
-  "src/widgetManager.js"(exports2, module2) {
-    var vscode2 = require("vscode");
-    var path2 = require("path");
-    var fs = require("fs");
-    var FILENAME = path2.basename(__filename);
-    function log(functionName, message, result) {
-      const logMessage = `[${FILENAME}] [${functionName}] ${message}`;
-      if (result !== void 0) {
-        const resultString = typeof result === "object" ? JSON.stringify(result) : String(result);
-        console.log(`${logMessage} -> Result/Output: ${resultString}`);
-      } else {
-        console.log(logMessage);
-      }
-    }
-    var inlineWidgetDecorationType;
-    var currentWebviewPanel;
-    var currentOriginalUri;
-    var currentRange;
-    var currentOriginalCode;
-    var currentDiagnosticMessage;
-    function getInlineWidgetDecorationType(context) {
-      const FUNCTION_NAME = "getInlineWidgetDecorationType";
-      if (!inlineWidgetDecorationType) {
-        log(FUNCTION_NAME, "Creating new inlineWidgetDecorationType.");
-        inlineWidgetDecorationType = vscode2.window.createTextEditorDecorationType({
-          is: true,
-          light: { after: { backgroundColor: "rgba(255, 255, 255, 0.1)", borderColor: "#ccc" } },
-          dark: { after: { backgroundColor: "rgba(0, 0, 0, 0.1)", borderColor: "#555" } }
-        });
-        context.subscriptions.push(inlineWidgetDecorationType);
-      }
-      return inlineWidgetDecorationType;
-    }
-    function disposeInlineWidget(editor) {
-      const FUNCTION_NAME = "disposeInlineWidget";
-      log(FUNCTION_NAME, "Disposing of inline widget and clearing state.");
-      if (inlineWidgetDecorationType) {
-        editor.setDecorations(inlineWidgetDecorationType, []);
-      }
-      currentWebviewPanel?.dispose();
-      currentWebviewPanel = void 0;
-      currentOriginalUri = void 0;
-      currentRange = void 0;
-      currentOriginalCode = void 0;
-      currentDiagnosticMessage = void 0;
-      log(FUNCTION_NAME, "Cleanup complete.");
-    }
-    function getWebviewContent(webview, extensionUri) {
-      const FUNCTION_NAME = "getWebviewContent";
-      const widgetPath = vscode2.Uri.joinPath(extensionUri, "client", "out", "inlineWidget.html");
-      if (!fs.existsSync(widgetPath.fsPath)) {
-        log(FUNCTION_NAME, "ERROR: Widget HTML file not found.", widgetPath.fsPath);
-        return "<h1>Error: Inline Widget HTML (client/src/inlineWidget.html) not found.</h1>";
-      }
-      const htmlContent = fs.readFileSync(widgetPath.fsPath, "utf8");
-      const resourceUri = webview.asWebviewUri(vscode2.Uri.joinPath(extensionUri, "client", "src"));
-      const finalHtml = htmlContent.replace(/\{\{resourcePath\}\}/g, resourceUri.toString());
-      return finalHtml;
-    }
-    async function showInlineWidget2(context, originalUri, rangeLSP, initialFixedText, originalCode, diagnosticMessage) {
-      const FUNCTION_NAME = "showInlineWidget";
-      const editor = vscode2.window.activeTextEditor;
-      if (!editor || editor.document.uri.toString() !== originalUri.toString()) {
-        const error = "Cannot display AI widget: Original editor not active.";
-        vscode2.window.showErrorMessage(error);
-        return;
-      }
-      const range = new vscode2.Range(
-        new vscode2.Position(rangeLSP.start.line, rangeLSP.start.character),
-        new vscode2.Position(rangeLSP.end.line, rangeLSP.end.character)
-      );
-      disposeInlineWidget(editor);
-      currentOriginalUri = originalUri;
-      currentRange = range;
-      currentOriginalCode = originalCode;
-      currentDiagnosticMessage = diagnosticMessage;
-      const panel = vscode2.window.createWebviewPanel(
-        "inlineFixWidget",
-        "AI Fix Widget Control",
-        vscode2.ViewColumn.Beside,
-        // Open control panel beside the editor
-        {
-          enableScripts: true,
-          retainContextWhenHidden: true,
-          localResourceRoots: [vscode2.Uri.joinPath(context.extensionUri, "client", "src")]
-        }
-      );
-      currentWebviewPanel = panel;
-      panel.webview.html = getWebviewContent(panel.webview, context.extensionUri);
-      panel.webview.onDidReceiveMessage(async (message) => {
-        const currentFixedText = message.content;
-        const fullRange = new vscode2.Range(
-          currentRange.start.line,
-          0,
-          currentRange.end.line,
-          editor.document.lineAt(currentRange.end.line).text.length
-        );
-        log(FUNCTION_NAME, `Received message command: ${message.command}`);
-        switch (message.command) {
-          case "requestInitialContent":
-            panel.webview.postMessage({
-              command: "initialContent",
-              content: initialFixedText,
-              diagnostic: currentDiagnosticMessage
-            });
-            break;
-          case "accept":
-            await editor.edit((editBuilder) => {
-              editBuilder.replace(fullRange, currentFixedText);
-            });
-            vscode2.window.showInformationMessage("AI Fix Applied.");
-            disposeInlineWidget(editor);
-            break;
-          case "reject":
-            disposeInlineWidget(editor);
-            break;
-          case "regenerate":
-            log(FUNCTION_NAME, "Regenerate requested. Sending command to LSP server.");
-            await vscode2.window.withProgress({
-              location: vscode2.ProgressLocation.Notification,
-              title: "AI Fix: Regenerating suggestion...",
-              cancellable: false
-            }, async () => {
-              try {
-                const newFixedText = await vscode2.commands.executeCommand("satyaA11yLinter.runOllamaFix", {
-                  codeContext: currentOriginalCode,
-                  diagnosticMessage: currentDiagnosticMessage
-                });
-                if (typeof newFixedText === "string" && !newFixedText.startsWith("Error:")) {
-                  currentWebviewPanel?.webview.postMessage({
-                    command: "updateContent",
-                    content: newFixedText.trim()
-                  });
-                } else {
-                  const errorMessage = typeof newFixedText === "string" ? newFixedText : "Server returned an invalid fix.";
-                  throw new Error(errorMessage);
-                }
-              } catch (error) {
-                log(FUNCTION_NAME, "Regeneration failed.", error.message);
-                vscode2.window.showErrorMessage(`Regeneration failed: ${error.message}`);
-                currentWebviewPanel?.webview.postMessage({
-                  command: "updateContent",
-                  content: `--- Error: Regeneration failed: ${error.message} ---`
-                });
-              }
-            });
-            break;
-        }
-      });
-      const decorationType = getInlineWidgetDecorationType(context);
-      const decoration = {
-        range: new vscode2.Range(range.start.line, 0, range.start.line, 0),
-        renderOptions: {
-          after: {
-            // Inform the user that the controls are in the webview panel
-            contentText: "... AI Fix Widget Active (Controls in Webview Panel) ...",
-            color: new vscode2.ThemeColor("editorWarning.foreground")
-          }
-        }
-      };
-      editor.setDecorations(decorationType, [decoration]);
-      panel.onDidDispose(() => {
-        disposeInlineWidget(editor);
-      });
-    }
-    module2.exports = {
-      showInlineWidget: showInlineWidget2
-    };
-  }
-});
-
 // src/DashboardPanel.js
 var require_DashboardPanel = __commonJS({
   "src/DashboardPanel.js"(exports2, module2) {
@@ -18339,13 +18166,181 @@ var require_DashboardPanel = __commonJS({
   }
 });
 
+// src/commentChat.js
+var require_commentChat = __commonJS({
+  "src/commentChat.js"(exports2, module2) {
+    var vscode2 = require("vscode");
+    var CommentChatManager2 = class {
+      /**
+       * @param {vscode.ExtensionContext} context
+       */
+      constructor(context) {
+        this.context = context;
+        this.controller = vscode2.comments.createCommentController("satyaA11yChat", "Satya AI Chat");
+        context.subscriptions.push(this.controller);
+        this.threadData = /* @__PURE__ */ new Map();
+      }
+      /**
+       * Starts the inline chat by creating a comment thread at the given range.
+       * @param {vscode.TextEditor} editor
+       * @param {vscode.Range} range
+       * @param {string} diagnosticMessage
+       * @param {string} [initialCodeContext]
+       */
+      async startInlineChat(editor, range, diagnosticMessage, initialCodeContext) {
+        const uri = editor.document.uri;
+        const thread = this.controller.createCommentThread(uri, range, []);
+        thread.collapsibleState = vscode2.CommentThreadCollapsibleState.Expanded;
+        thread.canReply = false;
+        thread.label = "Satya AI Fix";
+        const codeContext = initialCodeContext || editor.document.getText(range);
+        this.threadData.set(thread, { originalCode: codeContext, diagnosticMessage });
+        await this.generateAIResponse(thread, codeContext, diagnosticMessage, true);
+      }
+      /**
+       * Generates a response from the AI (via server command) and adds it to the thread.
+       * @param {vscode.CommentThread} thread
+       * @param {string} codeContext
+       * @param {string} prompt
+       * @param {boolean} isInitial
+       */
+      async generateAIResponse(thread, codeContext, prompt, isInitial = false) {
+        const placeholderComment = new SatyaComment(
+          "\u{1F916} Satya is thinking...",
+          vscode2.CommentMode.Preview,
+          { name: "Satya", iconPath: vscode2.Uri.joinPath(this.context.extensionUri, "images", "icon.png") },
+          thread
+        );
+        thread.comments = [...thread.comments, placeholderComment];
+        try {
+          const llmResponse = await vscode2.commands.executeCommand("satyaA11yLinter.runOllamaFix", {
+            codeContext,
+            diagnosticMessage: prompt
+          });
+          const currentComments = thread.comments.slice(0, -1);
+          if (llmResponse && !llmResponse.startsWith("Error:")) {
+            const markdown = new vscode2.MarkdownString();
+            if (isInitial) {
+              markdown.appendMarkdown(`**Suggestion for:** _${prompt}_
+
+`);
+            }
+            markdown.appendCodeblock(llmResponse, "javascript");
+            const newComment = new SatyaComment(
+              markdown,
+              vscode2.CommentMode.Preview,
+              { name: "Satya", iconPath: vscode2.Uri.joinPath(this.context.extensionUri, "images", "icon.png") },
+              thread
+            );
+            newComment.contextValue = "satyaAiComment";
+            thread.comments = [...currentComments, newComment];
+          } else {
+            const errorComment = new SatyaComment(
+              `\u26A0\uFE0F **Error:** ${llmResponse || "No response from AI."}`,
+              vscode2.CommentMode.Preview,
+              { name: "Satya", iconPath: vscode2.Uri.joinPath(this.context.extensionUri, "images", "icon.png") },
+              thread
+            );
+            thread.comments = [...currentComments, errorComment];
+          }
+        } catch (error) {
+          const currentComments = thread.comments.slice(0, -1);
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          const errorComment = new SatyaComment(
+            `\u26A0\uFE0F **Error:** ${errorMessage}`,
+            vscode2.CommentMode.Preview,
+            { name: "Satya", iconPath: vscode2.Uri.joinPath(this.context.extensionUri, "images", "icon.png") },
+            thread
+          );
+          thread.comments = [...currentComments, errorComment];
+        }
+      }
+      /**
+       * Handles a user reply to the thread (triggered via Input Box).
+       * @param {vscode.CommentThread} thread
+       * @param {string} text
+       */
+      async handleUserReply(thread, text) {
+        const data = this.threadData.get(thread);
+        if (!data) return;
+        const userComment = new SatyaComment(
+          text,
+          vscode2.CommentMode.Preview,
+          { name: "You" },
+          thread
+        );
+        thread.comments = [...thread.comments, userComment];
+        await this.generateAIResponse(thread, data.originalCode, text, false);
+      }
+      /**
+       * Applies the code from a comment to the editor.
+       * @param {SatyaComment} comment
+       */
+      async applyFix(comment) {
+        const thread = comment.parent;
+        if (!thread) return;
+        const editor = vscode2.window.activeTextEditor;
+        if (!editor || editor.document.uri.toString() !== thread.uri.toString()) {
+          vscode2.window.showErrorMessage("Please open the file to apply the fix.");
+          return;
+        }
+        const rangeToReplace = thread.range;
+        if (!rangeToReplace) {
+          vscode2.window.showErrorMessage("Cannot apply fix: Thread range is missing.");
+          return;
+        }
+        const markdown = comment.body instanceof vscode2.MarkdownString ? comment.body.value : String(comment.body);
+        const codeBlockMatch = markdown.match(/```[\w]*\n([\s\S]*?)\n```/);
+        if (codeBlockMatch && codeBlockMatch[1]) {
+          const codeToApply = codeBlockMatch[1];
+          await editor.edit((editBuilder) => {
+            editBuilder.replace(rangeToReplace, codeToApply);
+          });
+          vscode2.window.showInformationMessage("Satya Fix Applied.");
+          thread.dispose();
+          this.threadData.delete(thread);
+        } else {
+          vscode2.window.showWarningMessage("Could not find a valid code block in this comment to apply.");
+        }
+      }
+      /**
+       * Discards the thread.
+       * @param {vscode.CommentThread} thread
+       */
+      discardThread(thread) {
+        thread.dispose();
+        this.threadData.delete(thread);
+      }
+    };
+    var SatyaComment = class {
+      /**
+       * @param {string | vscode.MarkdownString} body
+       * @param {vscode.CommentMode} mode
+       * @param {vscode.CommentAuthorInformation} author
+       * @param {vscode.CommentThread} [parent]
+       */
+      constructor(body, mode, author, parent) {
+        this.body = body;
+        this.mode = mode;
+        this.author = author;
+        this.parent = parent;
+        this.timestamp = /* @__PURE__ */ new Date();
+        this.contextValue = void 0;
+      }
+    };
+    module2.exports = {
+      CommentChatManager: CommentChatManager2
+    };
+  }
+});
+
 // src/extension.js
 var path = require("path");
 var vscode = require("vscode");
 var LanguageClientNode = require_node3();
 var { LanguageClient, TransportKind } = LanguageClientNode;
-var { showInlineWidget } = require_widgetManager();
 var { DashboardPanel } = require_DashboardPanel();
+var { CommentChatManager } = require_commentChat();
 var APPLY_AI_FIX_COMMAND = "satyaA11yLinter.previewAndApplyFix";
 var OPEN_DASHBOARD_COMMAND = "satyaA11yLinter.openDashboard";
 var TOGGLE_EXTENSION_COMMAND = "satyaA11yLinter.toggleEnabled";
@@ -18479,13 +18474,39 @@ async function activate(context) {
         console.error(`${CLIENT_LOG_PREFIX} \u274C Error processing dashboard update:`, err);
       }
     });
-    registerCommands(context);
+    const commentChatManager = new CommentChatManager(context);
+    context.subscriptions.push(vscode.commands.registerCommand("satya.replyToThread", async (thread) => {
+      const replyText = await vscode.window.showInputBox({
+        placeHolder: "Ask Satya to refine the fix...",
+        prompt: "Enter your reply"
+      });
+      if (replyText) {
+        commentChatManager.handleUserReply(thread, replyText);
+      }
+    }));
+    context.subscriptions.push(vscode.commands.registerCommand("satya.applyFix", (comment) => {
+      commentChatManager.applyFix(comment);
+    }));
+    context.subscriptions.push(vscode.commands.registerCommand("satya.regenerateFix", (comment) => {
+      const thread = comment.parent;
+      const data = commentChatManager.threadData.get(thread);
+      if (data) {
+        commentChatManager.generateAIResponse(thread, data.originalCode, data.diagnosticMessage, false);
+      }
+    }));
+    context.subscriptions.push(vscode.commands.registerCommand("satya.discardFix", (comment) => {
+      const thread = comment.parent || comment.thread;
+      if (thread) {
+        commentChatManager.discardThread(thread);
+      }
+    }));
+    registerCommands(context, commentChatManager);
   } catch (error) {
     console.error(`${CLIENT_LOG_PREFIX} \u274C Failed to activate client: ${error.message}`, error);
     vscode.window.showErrorMessage("Satya A11y Linter failed to start. Check logs for details.");
   }
 }
-function registerCommands(context) {
+function registerCommands(context, commentChatManager) {
   const toggleCommand = vscode.commands.registerCommand(
     TOGGLE_EXTENSION_COMMAND,
     () => toggleExtension(context)
@@ -18494,14 +18515,13 @@ function registerCommands(context) {
   const applyFixCommand = vscode.commands.registerCommand(
     APPLY_AI_FIX_COMMAND,
     (originalUri, range, initialFixedText, originalCode, diagnosticMessage) => {
-      showInlineWidget(
-        context,
-        originalUri,
-        range,
-        initialFixedText,
-        originalCode,
-        diagnosticMessage
-      );
+      const editor = vscode.window.activeTextEditor;
+      if (editor) {
+        const selection = new vscode.Selection(range.start.line, range.start.character, range.end.line, range.end.character);
+        editor.selection = selection;
+        editor.revealRange(selection);
+        commentChatManager.startInlineChat(editor, selection, diagnosticMessage, originalCode);
+      }
     }
   );
   context.subscriptions.push(applyFixCommand);
