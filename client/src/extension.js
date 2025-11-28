@@ -257,6 +257,15 @@ async function activate(context) {
             }
         }));
 
+        // Register Internal Commands (for Markdown Links)
+        context.subscriptions.push(vscode.commands.registerCommand('satya.applyFixInternal', (requestId) => {
+            commentChatManager.handleApplyInternal(requestId);
+        }));
+
+        context.subscriptions.push(vscode.commands.registerCommand('satya.discardFixInternal', (requestId) => {
+            commentChatManager.handleDiscardInternal(requestId);
+        }));
+
         registerCommands(context, commentChatManager);
 
 

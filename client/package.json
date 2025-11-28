@@ -56,33 +56,60 @@
         "icon": "$(close)"
       },
       {
-    ]
-  },
-  "configuration": {
-    "title": "Satya A11y Linter Settings",
-    "properties": {
-      "satyaA11yLinter.enableOnStartup": {
-        "type": "boolean",
-        "default": true,
-        "description": "Enable Satya A11y Linter automatically when VS Code starts."
+        "command": "satya.replyToThread",
+        "title": "Reply",
+        "icon": "$(reply)"
+      }
+    ],
+    "menus": {
+      "comments/comment/title": [
+        {
+          "command": "satya.replyToThread",
+          "group": "inline@0",
+          "when": "comment.contextValue == 'satyaAiComment'"
+        },
+        {
+          "command": "satya.applyFix",
+          "group": "inline@1",
+          "when": "comment.contextValue == 'satyaAiComment'"
+        },
+        {
+          "command": "satya.regenerateFix",
+          "group": "inline@2",
+          "when": "comment.contextValue == 'satyaAiComment'"
+        },
+        {
+          "command": "satya.discardFix",
+          "group": "inline@3",
+          "when": "comment.contextValue == 'satyaAiComment'"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Satya A11y Linter Settings",
+      "properties": {
+        "satyaA11yLinter.enableOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable Satya A11y Linter automatically when VS Code starts."
+        }
       }
     }
-  }
-},
-"scripts": {
-  "clean": "rimraf out",
-  "build": "node esbuild.config.js",
-  "watch": "npm run build -- --watch",
-  "vscode:prepublish": "npm run build"
-},
-"dependencies": {
-  "vscode-languageclient": "^9.0.1"
-},
-"devDependencies": {
-  "esbuild": "^0.25.11",
-  "rimraf": "^6.0.1"
-},
-"extensionDependencies": [
-  "vscode.vscode-languageserver"
-]
+  },
+  "scripts": {
+    "clean": "rimraf out",
+    "build": "node esbuild.config.js",
+    "watch": "npm run build -- --watch",
+    "vscode:prepublish": "npm run build"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.11",
+    "rimraf": "^6.0.1"
+  },
+  "extensionDependencies": [
+    "vscode.vscode-languageserver"
+  ]
 }

@@ -18179,6 +18179,7 @@ var require_commentChat = __commonJS({
         this.controller = vscode2.comments.createCommentController("satyaA11yChat", "Satya AI Chat");
         context.subscriptions.push(this.controller);
         this.threadData = /* @__PURE__ */ new Map();
+        this.requestMap = /* @__PURE__ */ new Map();
       }
       /**
        * Starts the inline chat by creating a comment thread at the given range.
@@ -18226,6 +18227,14 @@ var require_commentChat = __commonJS({
 `);
             }
             markdown.appendCodeblock(llmResponse, "javascript");
+            const requestId = Math.random().toString(36).substring(7);
+            this.requestMap.set(requestId, { thread, code: llmResponse });
+            const applyCommandUri = vscode2.Uri.parse(`command:satya.applyFixInternal?${encodeURIComponent(JSON.stringify(requestId))}`);
+            const discardCommandUri = vscode2.Uri.parse(`command:satya.discardFixInternal?${encodeURIComponent(JSON.stringify(requestId))}`);
+            markdown.appendMarkdown(`
+
+[$(check) Apply](${applyCommandUri}) &nbsp;&nbsp; [$(close) Discard](${discardCommandUri})`);
+            markdown.isTrusted = true;
             const newComment = new SatyaComment(
               markdown,
               vscode2.CommentMode.Preview,
@@ -18302,6 +18311,47 @@ var require_commentChat = __commonJS({
         } else {
           vscode2.window.showWarningMessage("Could not find a valid code block in this comment to apply.");
         }
+      }
+      /**
+       * Internal handler for Apply link.
+       * @param {string} requestId
+       */
+      async handleApplyInternal(requestId) {
+        const data = this.requestMap.get(requestId);
+        if (!data) {
+          vscode2.window.showErrorMessage("Request expired or not found.");
+          return;
+        }
+        const { thread, code } = data;
+        const editor = vscode2.window.activeTextEditor;
+        if (!editor || editor.document.uri.toString() !== thread.uri.toString()) {
+          vscode2.window.showErrorMessage("Please open the file to apply the fix.");
+          return;
+        }
+        const range = thread.range;
+        if (!range) {
+          vscode2.window.showErrorMessage("Cannot apply fix: Thread range is missing.");
+          return;
+        }
+        await editor.edit((editBuilder) => {
+          editBuilder.replace(range, code);
+        });
+        vscode2.window.showInformationMessage("Satya Fix Applied.");
+        thread.dispose();
+        this.threadData.delete(thread);
+        this.requestMap.delete(requestId);
+      }
+      /**
+       * Internal handler for Discard link.
+       * @param {string} requestId
+       */
+      handleDiscardInternal(requestId) {
+        const data = this.requestMap.get(requestId);
+        if (data && data.thread) {
+          data.thread.dispose();
+          this.threadData.delete(data.thread);
+        }
+        this.requestMap.delete(requestId);
       }
       /**
        * Discards the thread.
@@ -18499,6 +18549,12 @@ async function activate(context) {
       if (thread) {
         commentChatManager.discardThread(thread);
       }
+    }));
+    context.subscriptions.push(vscode.commands.registerCommand("satya.applyFixInternal", (requestId) => {
+      commentChatManager.handleApplyInternal(requestId);
+    }));
+    context.subscriptions.push(vscode.commands.registerCommand("satya.discardFixInternal", (requestId) => {
+      commentChatManager.handleDiscardInternal(requestId);
     }));
     registerCommands(context, commentChatManager);
   } catch (error) {
