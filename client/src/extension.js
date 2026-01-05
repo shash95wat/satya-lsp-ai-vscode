@@ -254,11 +254,14 @@ async function activate(context) {
         let lastIssueCount = 0;
 
         // A. Listen for data from server
+        // A. Listen for data from server
         client.onNotification(DASHBOARD_UPDATE_NOTIFICATION, (data) => {
             try {
                 if (!data || !data.issues) {
                     return;
                 }
+
+                console.log(`[Dashboard Debug] Received update at ${new Date().toISOString()}. Issues: ${data.issues.length}`);
 
                 // 🚀 CACHE RAW DATA GLOBALLY
                 globalRawDashboardData = {
@@ -270,14 +273,10 @@ async function activate(context) {
                 // Trigger update for whatever is currently active
                 updateDashboardForActiveEditor();
 
-                // Notification logic (optional: keep it, but maybe based on active file?)
-                // For now, let's keep the notification simple or maybe remove it to avoid spam 
-                // when switching files if we were triggering scans. 
-                // But the server sends this only on scan complete.
+                // Notification logic (optional)
                 if (lastActiveFileUri) {
                     const normalizedActive = normalizeUri(lastActiveFileUri);
                     const issuesCount = globalRawDashboardData.issues.filter(i => normalizeUri(i.uri) === normalizedActive).length;
-
                     console.log(`${CLIENT_LOG_PREFIX} Data updated. Issues found for active file: ${issuesCount}`);
                 }
 

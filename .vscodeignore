@@ -1,34 +1,20 @@
 # =========================================================
-# VSCE IGNORE FILE - FIXED CONFIGURATION (Dashboard + AI)
+# VSCE IGNORE FILE - AUTOMATED BUILD CONFIG
 # =========================================================
 
-# 1. CRITICAL: Aggressive Exclusion of ALL node_modules content.
-**/**/node_modules/**
+# 1. IGNORE ALL root/source node_modules
+node_modules/
+client/node_modules/
+server/node_modules/
+**/node_modules/
 
-# 2. CRITICAL FIX: Block workspace symlinked references
+# 2. Block workspace symlinked references
 **/satya-a11y-linter-lsp
 **/a11y-linter-client
 **/a11y-linter-server
 
-# --- OVERRIDE: ONLY INCLUDE WHAT IS ESSENTIAL ---
-
-# ✅ SERVER (LSP)
-!server/out/
-!server/out/**/*.js
-!server/out/**/*.map
-!server/package.json
-
-# ✅ CLIENT (Extension Frontend)
-!client/out/
-!client/out/**/*.js
-!client/out/**/*.html
-!client/package.json
-
-# ✅ KEEP local axe
-!server/out/axe.min.js
-
 # ----------------------------------------------------
-# EXCLUDE unnecessary source files and backups
+# EXCLUDE unnecessary source files
 **/src/**
 **/test/**
 **/*.ts
@@ -36,10 +22,24 @@
 **/package-lock.json
 **/esbuild.js
 **/oldPackage.json
+*.log
 
 # ----------------------------------------------------
-# 🧠 RE-ALLOW dashboard + widget files (HTML + JS)
+# ✅ SERVER OUT (WHITELIST)
+!server/out/**
+!server/out/node_modules/**
+
+# ✅ CLIENT OUT (WHITELIST)
+!client/out/**
+!client/package.json
 !client/out/dashboard.html
 !client/out/inlineWidget.html
-!client/out/dashboardPanel.js
-!client/out/widgetManager.js
+
+# ----------------------------------------------------
+# FINAL SAFEGUARDS
+# Even with the clean build, ensure these never leak in
+**/*.map
+server/out/package.json
+server/out/package-lock.json
+
+

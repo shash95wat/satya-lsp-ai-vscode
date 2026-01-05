@@ -49,9 +49,9 @@
         "category": "Satya A11y"
       },
       {
-        "command": "satyaA11yLinter.toggleEnabled", 
-        "title": "Satya A11y Linter: Toggle Enabled/Disabled", 
-        "category": "Satya A11y" 
+        "command": "satyaA11yLinter.toggleEnabled",
+        "title": "Satya A11y Linter: Toggle Enabled/Disabled",
+        "category": "Satya A11y"
       },
       {
         "command": "satyaA11yLinter.openDashboard",
@@ -66,7 +66,7 @@
           "type": "boolean",
           "default": true,
           "description": "Enable or disable the Satya A11y Linter extension functionality.",
-          "scope": "resource" 
+          "scope": "resource"
         },
         "satyaA11y.modelProvider": {
           "type": "string",

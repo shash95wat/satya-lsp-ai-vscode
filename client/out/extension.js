@@ -18512,6 +18512,7 @@ async function activate(context) {
         if (!data || !data.issues) {
           return;
         }
+        console.log(`[Dashboard Debug] Received update at ${(/* @__PURE__ */ new Date()).toISOString()}. Issues: ${data.issues.length}`);
         globalRawDashboardData = {
           results: data.results,
           issues: data.issues,

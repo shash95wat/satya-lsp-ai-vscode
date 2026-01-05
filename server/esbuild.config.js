@@ -2,18 +2,24 @@
 const { build } = require("esbuild");
 const fs = require("fs-extra");
 const path = require("path");
+const { execSync } = require("child_process");
 
 const externals = [
-  // 🔧 ESLint core + plugins (keep unbundled for dynamic require)
+  // 🔧 ESLint core + plugins + runtime deps
   "eslint",
   "@babel/eslint-parser",
   "@typescript-eslint/parser",
   "eslint-plugin-jsx-a11y",
-
-  // VSCode and core template engines
+  "jsdom",
+  "axe-core",
   "vscode",
+  "vscode-languageserver",
+  "vscode-languageserver-textdocument",
+
+  // Template Engines (Required for @vue/compiler-sfc to build without errors)
   "react",
   "react-dom",
+  "react-dom/server",
   "velocityjs",
   "dustjs-linkedin",
   "atpl",
@@ -54,13 +60,13 @@ const externals = [
 (async () => {
   try {
     console.log("--------------------------------------------------");
-    console.log("[esbuild] Building LSP Server...");
+    console.log("[esbuild] Building LSP Server (Robust Automation)...");
 
     const outDir = path.resolve(__dirname, "out");
     await fs.remove(outDir);
     await fs.ensureDir(outDir);
 
-    // 🧱 1️⃣ Bundle server
+    // 🧱 1️⃣ Bundle server code (but exclude deps to avoid issues)
     await build({
       entryPoints: ["src/server.js"],
       bundle: true,
@@ -68,7 +74,7 @@ const externals = [
       target: "node18",
       outfile: path.join(outDir, "server.js"),
       external: externals,
-      sourcemap: true,
+      sourcemap: false, // 🚀 Size Optimization: No Source Maps
       format: "cjs",
       logLevel: "info",
       banner: {
@@ -76,53 +82,61 @@ const externals = [
       },
     });
 
-    // 🧩 2️⃣ Copy jsdom worker file (for axe or HTML parsing)
-    const jsdomWorkerSrc = path.resolve(
-      __dirname,
-      "../node_modules/jsdom/lib/jsdom/living/xhr/xhr-sync-worker.js"
-    );
-    const jsdomWorkerDest = path.resolve(outDir, "xhr-sync-worker.js");
-    if (fs.existsSync(jsdomWorkerSrc)) {
-      await fs.copy(jsdomWorkerSrc, jsdomWorkerDest);
-      console.log("📦 Copied jsdom xhr-sync-worker.js successfully.");
-    } else {
-      console.warn("⚠️ jsdom worker not found! Check node_modules/jsdom path.");
+    console.log("✅ Server code bundled.");
+
+    // 🧩 2️⃣ Copy Assets (axe, jsdom worker)
+    const assetsDir = path.resolve(__dirname, "assets");
+    const outAssetsDir = path.join(outDir); // Put generic assets in root of out or assets? 
+    // Legacy logic put axe.min.js in root of out, lets stick to that.
+
+    // Copy local axe.min.js if exists
+    if (await fs.pathExists(path.join(assetsDir, "axe.min.js"))) {
+      await fs.copy(path.join(assetsDir, "axe.min.js"), path.join(outDir, "axe.min.js"));
+      console.log("📦 Copied local axe.min.js");
     }
 
-    // 🧠 3️⃣ Copy local axe.min.js (legacy audit fallback)
-    const localAxeSrc = path.resolve(__dirname, "assets/axe.min.js");
-    const localAxeDest = path.resolve(outDir, "axe.min.js");
-    if (await fs.pathExists(localAxeSrc)) {
-      await fs.copy(localAxeSrc, localAxeDest);
-      console.log("📦 Copied local axe.min.js successfully.");
-    } else {
-      console.warn("⚠️ Local axe.min.js not found in server/assets.");
-    }
-
-    // ✅ 4️⃣ Copy runtime dependencies (for non-bundled modules)
-    const depsToCopy = [
-      "@vue",
-      "jsdom",
-      "eslint",
-      "@babel/eslint-parser",
-      "@typescript-eslint/parser",
-      "eslint-plugin-jsx-a11y"
-    ];
-
-    console.log("\n📦 Copying runtime dependencies...");
-    for (const dep of depsToCopy) {
-      const src = path.resolve(__dirname, "node_modules", dep);
-      const dest = path.resolve(outDir, "node_modules", dep);
-      if (await fs.pathExists(src)) {
-        await fs.copy(src, dest);
-        console.log(`✅ Copied dependency: ${dep}`);
-      } else {
-        console.warn(`⚠️ Dependency ${dep} not found in node_modules.`);
+    // Copy jsdom worker if possible (optional fallback)
+    try {
+      const jsdomWorkerSrc = require.resolve("jsdom/lib/jsdom/living/xhr/xhr-sync-worker.js");
+      if (jsdomWorkerSrc) {
+        await fs.copy(jsdomWorkerSrc, path.join(outDir, "xhr-sync-worker.js"));
+        console.log("📦 Copied jsdom xhr-sync-worker.js");
       }
+    } catch (e) {
+      console.warn("⚠️ Could not resolve jsdom worker path automatically.");
     }
 
-    console.log("\n✅ Build complete!");
-    console.log("📁 Output folder:", outDir);
+    // 🚀 3️⃣ AUTOMATED DEPENDENCY PACKAGING
+    // Instead of fragile copying, we install production deps into `out/`
+    console.log("\n📦 Installing production dependencies into /out...");
+
+    // Copy package.json to out
+    await fs.copy(path.resolve(__dirname, "package.json"), path.join(outDir, "package.json"));
+
+    // Copy package-lock.json if exists for stability
+    if (await fs.pathExists(path.resolve(__dirname, "package-lock.json"))) {
+      await fs.copy(path.resolve(__dirname, "package-lock.json"), path.join(outDir, "package-lock.json"));
+    }
+
+    // Run npm install --production inside out/
+    // --no-bin-links avoids symlink issues on Windows/VSCE
+    // --omit=dev ensures only runtime deps
+    execSync("npm install --omit=dev --no-bin-links", {
+      cwd: outDir,
+      stdio: "inherit"
+    });
+
+    console.log("✅ Production dependencies installed successfully.");
+
+    // Cleanup package.json from out (optional, vsce ignores it usually if main is correct, but let's keep it clean)
+    // Actually, keep it so node knows it's a package context if needed, but remove package-lock to save space?
+    // Let's remove both to keep the VSIX clean, node_modules is self-contained now.
+    await fs.remove(path.join(outDir, "package.json"));
+    await fs.remove(path.join(outDir, "package-lock.json"));
+
+    console.log("\n✅ Build & Packaging logic complete!");
+    console.log("📁 Output ready at:", outDir);
+
   } catch (err) {
     console.error("❌ Build failed:", err);
     process.exit(1);

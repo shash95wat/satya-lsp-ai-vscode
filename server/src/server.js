@@ -201,8 +201,10 @@ async function validateTextDocument(textDocument) {
             }
             
             // 2. Send the aggregated data to the client dashboard
+            // 🚀 OPTIMIZATION: Do NOT send full 'auditResults' as it contains heavy circular references/DOM data
+            // not needed by the dashboard (which uses 'issues' array).
             connection.sendNotification(DASHBOARD_UPDATE_NOTIFICATION, {
-                results: auditResults, 
+                results: null, 
                 issues: rawA11yIssues, 
             });
 
