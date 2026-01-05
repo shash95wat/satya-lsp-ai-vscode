@@ -18168,10 +18168,17 @@ var require_DashboardPanel = __commonJS({
       _extensionUri;
       /** @type {vscode.Disposable[]} */
       _disposables = [];
-      // ❌ REMOVED: /** @type {{results: any, issues: any[], decTypes: any} | null} */ _currentData = null; 
       // 💡 NEW: Temporary cache for internal use (navigation/refresh) only
-      /** @type {{issues: any[], decTypes: any} | null} */
+      /** @type {{issues: any[], decTypes: any, activeFileName: string} | null} */
       _temporaryDataCache = null;
+      // 💡 NEW: Event emitter for refresh requests
+      _onDidRequestRefresh = new vscode2.EventEmitter();
+      /**
+       * @returns {vscode.Event<void>}
+       */
+      get onDidRequestRefresh() {
+        return this._onDidRequestRefresh.event;
+      }
       /**
        * Factory: Creates a new panel instance without automatically revealing it.
        * @param {vscode.Uri} extensionUri
@@ -18188,7 +18195,7 @@ var require_DashboardPanel = __commonJS({
           {
             enableScripts: true,
             retainContextWhenHidden: true,
-            localResourceRoots: [vscode2.Uri.joinPath(extensionUri, "client", "src")]
+            localResourceRoots: [vscode2.Uri.joinPath(extensionUri, "client", "out")]
           }
         );
         const instance = new _DashboardPanel(panel, extensionUri);
@@ -18197,15 +18204,20 @@ var require_DashboardPanel = __commonJS({
       }
       /**
        * Public method to show/reveal the panel AND push the current data.
-       * Called EXCLUSIVELY by the OPEN_DASHBOARD_COMMAND in extension.js.
-       * @param {{results: any, issues: any[], decTypes: any} | null} dataBundle The data bundle from extension.js's global cache.
+       * Called EXCLUSIVELY by the OPEN_DASHBOARD_COMMAND in extension.js (and update logic).
+       * @param {{results: any, issues: any[], decTypes: any, activeFileName: string} | null} dataBundle The data bundle from extension.js's global cache.
        */
       show(dataBundle) {
         const issues = dataBundle?.issues || [];
         const decTypes = dataBundle?.decTypes || null;
-        this._panel.webview.html = this._getWebviewTemplate(this._panel.webview);
-        this._panel.reveal(vscode2.ViewColumn.Beside);
-        this._pushDataToWebview(issues, decTypes);
+        const activeFileName = dataBundle?.activeFileName || "No Active File";
+        if (!this._panel.webview.html) {
+          this._panel.webview.html = this._getWebviewTemplate(this._panel.webview);
+        }
+        if (!this._panel.visible) {
+          this._panel.reveal(vscode2.ViewColumn.Beside);
+        }
+        this._pushDataToWebview(issues, decTypes, activeFileName);
       }
       /**
        * Public method to set data (caching), triggered by the LSP Server notification.
@@ -18215,9 +18227,9 @@ var require_DashboardPanel = __commonJS({
        * @param {any} decTypes 
        */
       setData(results, issues, decTypes) {
-        this._temporaryDataCache = { issues, decTypes };
+        this._temporaryDataCache = { issues, decTypes, activeFileName: "Unknown" };
         if (this._panel && this._panel.visible) {
-          this._pushDataToWebview(issues, decTypes);
+          this._pushDataToWebview(issues, decTypes, "Unknown");
         }
       }
       /**
@@ -18232,9 +18244,10 @@ var require_DashboardPanel = __commonJS({
         this._panel.onDidChangeViewState((e) => {
           if (e.webviewPanel.visible) {
             console.log("Dashboard visible/restored: Re-pushing HTML and cached data.");
-            this._panel.webview.html = this._getWebviewTemplate(this._panel.webview);
             const data = this._temporaryDataCache;
-            this._pushDataToWebview(data?.issues || [], data?.decTypes);
+            if (data) {
+              this._pushDataToWebview(data.issues || [], data.decTypes, data.activeFileName);
+            }
           }
         }, null, this._disposables);
         this._panel.webview.html = this._getWebviewTemplate(this._panel.webview);
@@ -18242,6 +18255,7 @@ var require_DashboardPanel = __commonJS({
       dispose() {
         _DashboardPanel.currentPanel = void 0;
         this._panel.dispose();
+        this._onDidRequestRefresh.dispose();
         while (this._disposables.length) {
           const x = this._disposables.pop();
           if (x) {
@@ -18268,8 +18282,9 @@ var require_DashboardPanel = __commonJS({
        * Pushes the processed issue data to the Webview's running JavaScript via postMessage.
        * @param {any[]} issues
        * @param {any} decTypes (added as an argument)
+       * @param {string} activeFileName
        */
-      _pushDataToWebview(issues, decTypes = null) {
+      _pushDataToWebview(issues, decTypes = null, activeFileName = "No Active File") {
         const issueData = (issues || []).map((iss, idx) => ({
           impact: iss.violation && iss.violation.impact ? iss.violation.impact : "minor",
           help: iss.violation && iss.violation.help ? iss.violation.help : "",
@@ -18286,12 +18301,15 @@ var require_DashboardPanel = __commonJS({
         }));
         this._panel.webview.postMessage({
           command: "updateData",
-          issueData
+          issueData,
+          activeFileName
+          // <--- Sending the filename
         });
-        this._temporaryDataCache = { issues, decTypes };
+        this._temporaryDataCache = { issues, decTypes, activeFileName };
       }
       /**
        * Handles messages from the webview. (e.g., navigate, copy, openLink)
+       * @param {any} message
        */
       async _handleWebviewMessage(message) {
         try {
@@ -18320,11 +18338,12 @@ var require_DashboardPanel = __commonJS({
           } else if (message.command === "copyToClipboard" && message.text) {
             await vscode2.env.clipboard.writeText(message.text);
             vscode2.window.showInformationMessage("Copied to clipboard");
-          } else if (message.command === "requestRefresh" && this._temporaryDataCache) {
-            this._pushDataToWebview(this._temporaryDataCache.issues, this._temporaryDataCache.decTypes);
+          } else if (message.command === "requestRefresh") {
+            this._onDidRequestRefresh.fire(void 0);
           }
         } catch (error) {
-          vscode2.window.showErrorMessage(`Failed to handle dashboard message: ${error.message}`);
+          vscode2.window.showErrorMessage(`Failed to handle dashboard message: ${/** @type {Error} */
+          error.message}`);
         }
       }
     };
@@ -18353,11 +18372,50 @@ var client;
 var isExtensionEnabled = true;
 var statusBarItemToggle;
 var statusBarItemDashboard;
-var globalDashboardData = { results: null, issues: [], decTypes: null };
+var globalRawDashboardData = { results: null, issues: [], decTypes: null };
+var lastActiveFileUri = null;
 function checkConfiguration() {
   const config = vscode.workspace.getConfiguration("satyaA11y");
   isExtensionEnabled = config.get("enabled", true);
   return isExtensionEnabled;
+}
+function normalizeUri(uriString) {
+  try {
+    return vscode.Uri.parse(uriString).toString();
+  } catch (e) {
+    return uriString;
+  }
+}
+function updateDashboardForActiveEditor() {
+  const panel = DashboardPanel.currentPanel;
+  if (!panel) {
+    return;
+  }
+  const targetFileUri = lastActiveFileUri;
+  let filteredIssues = [];
+  let targetFileName = "No File Selected";
+  if (targetFileUri && globalRawDashboardData.issues) {
+    const normalizedTarget = normalizeUri(targetFileUri);
+    filteredIssues = globalRawDashboardData.issues.filter(
+      (issue) => normalizeUri(issue.uri) === normalizedTarget
+    );
+    try {
+      targetFileName = path.basename(vscode.Uri.parse(targetFileUri).fsPath);
+    } catch (e) {
+      targetFileName = "Unknown File";
+    }
+  } else {
+    filteredIssues = [];
+  }
+  const dataBundle = {
+    results: globalRawDashboardData.results,
+    // Pass through generic results if needed
+    issues: filteredIssues,
+    decTypes: globalRawDashboardData.decTypes,
+    // NEW: Pass the active filename for display
+    activeFileName: targetFileName
+  };
+  panel.show(dataBundle);
 }
 function registerStatusBarItem(context) {
   if (!statusBarItemToggle) {
@@ -18405,6 +18463,9 @@ async function activate(context) {
   console.log(`${CLIENT_LOG_PREFIX} \u{1F680} Activating Satya A11y Linter client...`);
   checkConfiguration();
   registerStatusBarItem(context);
+  if (vscode.window.activeTextEditor) {
+    lastActiveFileUri = vscode.window.activeTextEditor.document.uri.toString();
+  }
   if (!isExtensionEnabled) {
     vscode.window.showInformationMessage("Satya A11y Linter is currently disabled. Click the status bar item to enable it.");
     console.log(`${CLIENT_LOG_PREFIX} Extension is disabled. Aborting LSP client start.`);
@@ -18444,39 +18505,37 @@ async function activate(context) {
     await client.start();
     console.log(`${CLIENT_LOG_PREFIX} \u2705 LSP client started successfully.`);
     vscode.window.showInformationMessage("Satya A11y Linter is now active.");
-    console.log(`${CLIENT_LOG_PREFIX} Setting up dashboard update listener...`);
+    console.log(`${CLIENT_LOG_PREFIX} Setting up dashboard update listeners...`);
     let lastIssueCount = 0;
     client.onNotification(DASHBOARD_UPDATE_NOTIFICATION, (data) => {
       try {
         if (!data || !data.issues) {
           return;
         }
-        const activeEditor = vscode.window.activeTextEditor;
-        const activeFileUri = activeEditor ? activeEditor.document.uri.toString() : null;
-        let issuesForActiveFile = [];
-        if (activeFileUri) {
-          issuesForActiveFile = data.issues.filter(
-            (issue) => issue.uri === activeFileUri
-          );
-        } else {
-          issuesForActiveFile = [];
-        }
-        globalDashboardData = {
+        globalRawDashboardData = {
           results: data.results,
-          issues: issuesForActiveFile,
+          issues: data.issues,
           decTypes: data.decTypes
         };
-        const issuesCount = issuesForActiveFile.length;
-        if (issuesCount !== lastIssueCount) {
-          lastIssueCount = issuesCount;
-          vscode.window.showInformationMessage(
-            `Found ${issuesCount} accessibility issue(s) in the current file. View details in the dashboard.`
-          );
+        updateDashboardForActiveEditor();
+        if (lastActiveFileUri) {
+          const normalizedActive = normalizeUri(lastActiveFileUri);
+          const issuesCount = globalRawDashboardData.issues.filter((i) => normalizeUri(i.uri) === normalizedActive).length;
+          console.log(`${CLIENT_LOG_PREFIX} Data updated. Issues found for active file: ${issuesCount}`);
         }
       } catch (err) {
         console.error(`${CLIENT_LOG_PREFIX} \u274C Error processing dashboard update:`, err);
       }
     });
+    context.subscriptions.push(
+      vscode.window.onDidChangeActiveTextEditor((editor) => {
+        if (editor) {
+          console.log(`${CLIENT_LOG_PREFIX} Active editor changed to ${editor.document.fileName}`);
+          lastActiveFileUri = editor.document.uri.toString();
+          updateDashboardForActiveEditor();
+        }
+      })
+    );
     registerCommands(context);
   } catch (error) {
     console.error(`${CLIENT_LOG_PREFIX} \u274C Failed to activate client: ${error.message}`, error);
@@ -18507,7 +18566,13 @@ function registerCommands(context) {
     OPEN_DASHBOARD_COMMAND,
     () => {
       const instance = DashboardPanel.createInstance(context.extensionUri);
-      instance.show(globalDashboardData);
+      if (instance.onDidRequestRefresh) {
+        const refreshDisposable = instance.onDidRequestRefresh(() => {
+          console.log("User requested refresh from Dashboard.");
+          updateDashboardForActiveEditor();
+        });
+      }
+      updateDashboardForActiveEditor();
     }
   );
   context.subscriptions.push(dashboardCommand);

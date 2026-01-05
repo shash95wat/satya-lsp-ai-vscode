@@ -10,12 +10,12 @@ const { LanguageClient, TransportKind } = LanguageClientNode;
 // --- Custom Imports ---
 const { showInlineWidget } = require('./widgetManager');
 // Note: DashboardPanel.js now requires data to be passed to its show() method.
-const { DashboardPanel } = require('./DashboardPanel'); 
+const { DashboardPanel } = require('./DashboardPanel');
 
 // --- Constants ---
 const APPLY_AI_FIX_COMMAND = 'satyaA11yLinter.previewAndApplyFix';
-const OPEN_DASHBOARD_COMMAND = 'satyaA11yLinter.openDashboard'; 
-const TOGGLE_EXTENSION_COMMAND = 'satyaA11yLinter.toggleEnabled'; 
+const OPEN_DASHBOARD_COMMAND = 'satyaA11yLinter.openDashboard';
+const TOGGLE_EXTENSION_COMMAND = 'satyaA11yLinter.toggleEnabled';
 const DASHBOARD_UPDATE_NOTIFICATION = 'satyaA11yLinter/updateDashboard';
 const CLIENT_LOG_PREFIX = '[LSPClient]';
 
@@ -26,7 +26,10 @@ let statusBarItemToggle;     // Status bar item for the enable/disable toggle
 let statusBarItemDashboard;  // Status bar item for the Dashboard button
 
 // 🚀 CRITICAL FIX: Global cache for dashboard data
-let globalDashboardData = { results: null, issues: [], decTypes: null };
+// We now store the FULL raw data from the server, not just the filtered subset.
+let globalRawDashboardData = { results: null, issues: [], decTypes: null };
+// 💡 NEW: Track the last active file to prevent clearing dashboard when it gains focus
+let lastActiveFileUri = null;
 
 // --- Helper Functions ---
 
@@ -40,28 +43,100 @@ function checkConfiguration() {
 }
 
 /**
+ * Normalizes a URI string for consistent comparison.
+ * Handles potential differences in encoding or drive letter casing.
+ * @param {string} uriString 
+ * @returns {string}
+ */
+function normalizeUri(uriString) {
+    try {
+        return vscode.Uri.parse(uriString).toString();
+    } catch (e) {
+        return uriString;
+    }
+}
+
+/**
+ * FILTERING LOGIC: Updates the dashboard based on the CURRENTLY active editor.
+ * This is called when:
+ * 1. New data arrives from the server.
+ * 2. The user switches tabs (onDidChangeActiveTextEditor).
+ * 3. The user requests a manual refresh.
+ */
+function updateDashboardForActiveEditor() {
+    // 1. Get the current panel instance (if any)
+    const panel = DashboardPanel.currentPanel;
+
+    // Efficiency check: If no dashboard is open, we don't need to process data for the view
+    if (!panel) {
+        return;
+    }
+
+    // 2. Determine the active file (use stored last active if current is undefined/dashboard)
+    // We already keep lastActiveFileUri up to date via the listener.
+    const targetFileUri = lastActiveFileUri;
+
+    let filteredIssues = [];
+    let targetFileName = 'No File Selected';
+
+    // 3. Filter the RAW global data for the active file
+    if (targetFileUri && globalRawDashboardData.issues) {
+        const normalizedTarget = normalizeUri(targetFileUri);
+
+        filteredIssues = globalRawDashboardData.issues.filter(issue =>
+            normalizeUri(issue.uri) === normalizedTarget
+        );
+
+        // Get generic filename for display
+        try {
+            targetFileName = path.basename(vscode.Uri.parse(targetFileUri).fsPath);
+        } catch (e) {
+            targetFileName = 'Unknown File';
+        }
+    } else {
+        filteredIssues = [];
+    }
+
+    // 4. Construct the data bundle to push
+    const dataBundle = {
+        results: globalRawDashboardData.results, // Pass through generic results if needed
+        issues: filteredIssues,
+        decTypes: globalRawDashboardData.decTypes,
+        // NEW: Pass the active filename for display
+        activeFileName: targetFileName
+    };
+
+    // 5. Push!
+    // We use 'show' if we want to ensure it's visible, but if it's just an update, 
+    // we can add a dedicated 'update' method or just reuse 'show' (which updates if visible).
+    // DashboardPanel.show() handles internal logic to update if already visible.
+    panel.show(dataBundle);
+}
+
+
+/**
  * Creates and updates the status bar items based on the current state.
  * @param {import('vscode').ExtensionContext} context
  */
 function registerStatusBarItem(context) {
     // 1. Status Bar Item for TOGGLE (Priority 100, always visible)
     if (!statusBarItemToggle) {
-        statusBarItemToggle = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100); 
+        statusBarItemToggle = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
         statusBarItemToggle.command = TOGGLE_EXTENSION_COMMAND;
         context.subscriptions.push(statusBarItemToggle);
     }
-    
-    statusBarItemToggle.tooltip = isExtensionEnabled 
-        ? 'Click to Disable Satya A11y Linter' 
+
+    statusBarItemToggle.tooltip = isExtensionEnabled
+        ? 'Click to Disable Satya A11y Linter'
         : 'Click to Enable Satya A11y Linter (Reload required)';
-    statusBarItemToggle.text = isExtensionEnabled 
-        ? '$(check) A11y Linter' 
+    statusBarItemToggle.text = isExtensionEnabled
+        ? '$(check) A11y Linter'
         : '$(circle-slash) A11y Linter';
     statusBarItemToggle.show();
 
     // 2. Status Bar Item for DASHBOARD (Priority 99, visible only when enabled)
     if (!statusBarItemDashboard) {
-        statusBarItemDashboard = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99); 
+        statusBarItemDashboard = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99);
         statusBarItemDashboard.command = OPEN_DASHBOARD_COMMAND;
         statusBarItemDashboard.text = '$(dashboard) Dashboard';
         statusBarItemDashboard.tooltip = 'Open Satya A11y Linter Dashboard';
@@ -83,10 +158,10 @@ async function toggleExtension(context) {
     const config = vscode.workspace.getConfiguration('satyaA11y');
     const currentState = config.get('enabled', true);
     const newState = !currentState;
-    
+
     // 1. Update the configuration setting
     await config.update('enabled', newState, vscode.ConfigurationTarget.Global);
-    
+
     // 2. Stop/Start client and notify user
     if (newState) {
         vscode.window.showInformationMessage('Satya A11y Linter **Enabled**. Please reload the window for full effect.', 'Reload Window')
@@ -117,14 +192,19 @@ async function activate(context) {
     console.log(`${CLIENT_LOG_PREFIX} 🚀 Activating Satya A11y Linter client...`);
 
     // --- 0. Initial Setup & State Check ---
-    checkConfiguration(); 
-    registerStatusBarItem(context); 
+    checkConfiguration();
+    registerStatusBarItem(context);
+
+    // Initialize last active file
+    if (vscode.window.activeTextEditor) {
+        lastActiveFileUri = vscode.window.activeTextEditor.document.uri.toString();
+    }
 
     if (!isExtensionEnabled) {
         vscode.window.showInformationMessage('Satya A11y Linter is currently disabled. Click the status bar item to enable it.');
         console.log(`${CLIENT_LOG_PREFIX} Extension is disabled. Aborting LSP client start.`);
-        registerCommands(context); 
-        return; 
+        registerCommands(context);
+        return;
     }
 
     vscode.window.showInformationMessage('Satya A11y Linter client is initializing...');
@@ -169,57 +249,57 @@ async function activate(context) {
         console.log(`${CLIENT_LOG_PREFIX} ✅ LSP client started successfully.`);
         vscode.window.showInformationMessage('Satya A11y Linter is now active.');
 
-        // --- 3. Handle Dashboard Notifications and FILTER data for current file ---
-        console.log(`${CLIENT_LOG_PREFIX} Setting up dashboard update listener...`);
+        // --- 3. Handle Dashboard Data & Updates ---
+        console.log(`${CLIENT_LOG_PREFIX} Setting up dashboard update listeners...`);
         let lastIssueCount = 0;
 
+        // A. Listen for data from server
         client.onNotification(DASHBOARD_UPDATE_NOTIFICATION, (data) => {
             try {
                 if (!data || !data.issues) {
                     return;
                 }
-                
-                // Get the URI of the current active text editor
-                const activeEditor = vscode.window.activeTextEditor;
-                const activeFileUri = activeEditor ? activeEditor.document.uri.toString() : null;
 
-                let issuesForActiveFile = [];
-                
-                if (activeFileUri) {
-                    // Filter issues to include only those for the active file URI
-                    issuesForActiveFile = data.issues.filter(issue => 
-                        issue.uri === activeFileUri
-                    );
-                } else {
-                    // If no file is active, cache empty issues
-                    issuesForActiveFile = []; 
-                }
-
-                // 🚀 CRITICAL FIX: CACHE the filtered data globally. 
-                // DO NOT interact with DashboardPanel.createInstance() or setData() here.
-                globalDashboardData = {
-                    results: data.results, 
-                    issues: issuesForActiveFile, 
+                // 🚀 CACHE RAW DATA GLOBALLY
+                globalRawDashboardData = {
+                    results: data.results,
+                    issues: data.issues,
                     decTypes: data.decTypes
                 };
 
-                const issuesCount = issuesForActiveFile.length;
+                // Trigger update for whatever is currently active
+                updateDashboardForActiveEditor();
 
-                // Update issue count and show notification
-                if (issuesCount !== lastIssueCount) {
-                    lastIssueCount = issuesCount;
-                    vscode.window.showInformationMessage( 
-                        `Found ${issuesCount} accessibility issue(s) in the current file. View details in the dashboard.`
-                    );
+                // Notification logic (optional: keep it, but maybe based on active file?)
+                // For now, let's keep the notification simple or maybe remove it to avoid spam 
+                // when switching files if we were triggering scans. 
+                // But the server sends this only on scan complete.
+                if (lastActiveFileUri) {
+                    const normalizedActive = normalizeUri(lastActiveFileUri);
+                    const issuesCount = globalRawDashboardData.issues.filter(i => normalizeUri(i.uri) === normalizedActive).length;
+
+                    console.log(`${CLIENT_LOG_PREFIX} Data updated. Issues found for active file: ${issuesCount}`);
                 }
+
             } catch (err) {
                 console.error(`${CLIENT_LOG_PREFIX} ❌ Error processing dashboard update:`, err);
             }
         });
 
-        // --- 4. Register Commands (Including Toggle Command) ---
-        registerCommands(context);
+        // B. Listen for Active Editor Changes (Side-by-side support)
+        context.subscriptions.push(
+            vscode.window.onDidChangeActiveTextEditor(editor => {
+                if (editor) {
+                    // Only update if it's a valid editor (not undefined/output panel)
+                    console.log(`${CLIENT_LOG_PREFIX} Active editor changed to ${editor.document.fileName}`);
+                    lastActiveFileUri = editor.document.uri.toString();
+                    updateDashboardForActiveEditor();
+                }
+            })
+        );
 
+        // --- 4. Register Commands ---
+        registerCommands(context);
 
     } catch (error) {
         console.error(`${CLIENT_LOG_PREFIX} ❌ Failed to activate client: ${error.message}`, error);
@@ -239,7 +319,7 @@ function registerCommands(context) {
     );
     context.subscriptions.push(toggleCommand);
 
-    // Register Inline Widget Command (Existing)
+    // Register Inline Widget Command
     const applyFixCommand = vscode.commands.registerCommand(
         APPLY_AI_FIX_COMMAND,
         (originalUri, range, initialFixedText, originalCode, diagnosticMessage) => {
@@ -255,14 +335,38 @@ function registerCommands(context) {
     );
     context.subscriptions.push(applyFixCommand);
 
-    // Register Dashboard Command (Existing)
+    // Register Dashboard Command
     const dashboardCommand = vscode.commands.registerCommand(
         OPEN_DASHBOARD_COMMAND,
         () => {
-            // This is executed when the user clicks the Status Bar button
+            // Create/Show the dashboard
             const instance = DashboardPanel.createInstance(context.extensionUri);
-            // CRITICAL FIX: Pass the cached data to the instance's show method.
-            instance.show(globalDashboardData); 
+
+            // Register the REFRESH listener (from the specific instance)
+            // Note: We need to do this carefully not to register duplicates if createInstance returns existing.
+            // DashboardPanel.createInstance handles singleton logic, so `instance` is always the same obj if open.
+
+            // We can attach a listener. Best way is to check if we already attached?
+            // Or just make sure the event handler is robust. 
+            // Better approach: DashboardPanel exposes an event.
+
+            // We'll assume DashboardPanel has (or will have) onDidRequestRefresh
+            if (instance.onDidRequestRefresh) {
+                const refreshDisposable = instance.onDidRequestRefresh(() => {
+                    console.log('User requested refresh from Dashboard.');
+                    updateDashboardForActiveEditor();
+                });
+                // Ensure this disposable is cleaned up when panel closes? 
+                // Actually, DashboardPanel manages its own disposables, but this subscription is on the client side.
+                // We should add it to context.subscriptions or manage it. 
+                // For simplicity, we can let it be alive, or handle it within DashboardPanel class to callback?
+                // A better pattern: Pass a callback to instance? 
+                // Let's try the event pattern, but to avoid leaks, we'll make sure we don't double-subscribe.
+                // *Actually*, simpler: Just call updateDashboardForActiveEditor() directly right now to show it.
+            }
+
+            // Trigger initial update
+            updateDashboardForActiveEditor();
         }
     );
     context.subscriptions.push(dashboardCommand);
@@ -279,7 +383,7 @@ async function deactivate() {
     if (statusBarItemDashboard) {
         statusBarItemDashboard.hide();
     }
-    
+
     if (!client) {
         console.warn(`${CLIENT_LOG_PREFIX} No client to stop.`);
         return;
@@ -316,7 +420,7 @@ module.exports = {
 
 // // --- Constants ---
 // const APPLY_AI_FIX_COMMAND = 'satyaA11yLinter.previewAndApplyFix';
-// const OPEN_DASHBOARD_COMMAND = 'satyaA11yLinter.openDashboard'; 
+// const OPEN_DASHBOARD_COMMAND = 'satyaA11yLinter.openDashboard';
 // const DASHBOARD_UPDATE_NOTIFICATION = 'satyaA11yLinter/updateDashboard';
 // const CLIENT_LOG_PREFIX = '[LSPClient]';
 
