@@ -32,8 +32,7 @@ server/node_modules/
 # ✅ CLIENT OUT (WHITELIST)
 !client/out/**
 !client/package.json
-!client/out/dashboard.html
-!client/out/inlineWidget.html
+!client/out/templates/**
 
 # ----------------------------------------------------
 # FINAL SAFEGUARDS

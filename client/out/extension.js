@@ -17981,9 +17981,9 @@ var require_node3 = __commonJS({
   }
 });
 
-// src/widgetManager.js
+// src/ui/widgetManager.js
 var require_widgetManager = __commonJS({
-  "src/widgetManager.js"(exports2, module2) {
+  "src/ui/widgetManager.js"(exports2, module2) {
     var vscode2 = require("vscode");
     var path2 = require("path");
     var fs = require("fs");
@@ -18008,7 +18008,6 @@ var require_widgetManager = __commonJS({
       if (!inlineWidgetDecorationType) {
         log(FUNCTION_NAME, "Creating new inlineWidgetDecorationType.");
         inlineWidgetDecorationType = vscode2.window.createTextEditorDecorationType({
-          is: true,
           light: { after: { backgroundColor: "rgba(255, 255, 255, 0.1)", borderColor: "#ccc" } },
           dark: { after: { backgroundColor: "rgba(0, 0, 0, 0.1)", borderColor: "#555" } }
         });
@@ -18032,7 +18031,7 @@ var require_widgetManager = __commonJS({
     }
     function getWebviewContent(webview, extensionUri) {
       const FUNCTION_NAME = "getWebviewContent";
-      const widgetPath = vscode2.Uri.joinPath(extensionUri, "client", "out", "inlineWidget.html");
+      const widgetPath = vscode2.Uri.joinPath(extensionUri, "client", "out", "templates", "inlineWidget.html");
       if (!fs.existsSync(widgetPath.fsPath)) {
         log(FUNCTION_NAME, "ERROR: Widget HTML file not found.", widgetPath.fsPath);
         return "<h1>Error: Inline Widget HTML (client/src/inlineWidget.html) not found.</h1>";
@@ -18073,6 +18072,10 @@ var require_widgetManager = __commonJS({
       currentWebviewPanel = panel;
       panel.webview.html = getWebviewContent(panel.webview, context.extensionUri);
       panel.webview.onDidReceiveMessage(async (message) => {
+        if (!currentRange) {
+          log(FUNCTION_NAME, "Warning: currentRange is undefined during message handling.");
+          return;
+        }
         const currentFixedText = message.content;
         const fullRange = new vscode2.Range(
           currentRange.start.line,
@@ -18121,11 +18124,15 @@ var require_widgetManager = __commonJS({
                   throw new Error(errorMessage);
                 }
               } catch (error) {
-                log(FUNCTION_NAME, "Regeneration failed.", error.message);
-                vscode2.window.showErrorMessage(`Regeneration failed: ${error.message}`);
+                const err = (
+                  /** @type {Error} */
+                  error
+                );
+                log(FUNCTION_NAME, "Regeneration failed.", err.message);
+                vscode2.window.showErrorMessage(`Regeneration failed: ${err.message}`);
                 currentWebviewPanel?.webview.postMessage({
                   command: "updateContent",
-                  content: `--- Error: Regeneration failed: ${error.message} ---`
+                  content: `--- Error: Regeneration failed: ${err.message} ---`
                 });
               }
             });
@@ -18154,9 +18161,9 @@ var require_widgetManager = __commonJS({
   }
 });
 
-// src/DashboardPanel.js
+// src/ui/DashboardPanel.js
 var require_DashboardPanel = __commonJS({
-  "src/DashboardPanel.js"(exports2, module2) {
+  "src/ui/DashboardPanel.js"(exports2, module2) {
     var vscode2 = require("vscode");
     var path2 = require("path");
     var fs = require("fs");
@@ -18269,7 +18276,7 @@ var require_DashboardPanel = __commonJS({
        * @returns {string}
        */
       _getWebviewTemplate(webview) {
-        const dashboardPath = vscode2.Uri.joinPath(this._extensionUri, "client", "out", "dashboard.html");
+        const dashboardPath = vscode2.Uri.joinPath(this._extensionUri, "client", "out", "templates", "dashboard.html");
         if (!fs.existsSync(dashboardPath.fsPath)) {
           return `<h1>Dashboard HTML Not Found</h1><p>Please create the file: client/out/dashboard.html.</p>`;
         }
@@ -18367,6 +18374,7 @@ var APPLY_AI_FIX_COMMAND = "satyaA11yLinter.previewAndApplyFix";
 var OPEN_DASHBOARD_COMMAND = "satyaA11yLinter.openDashboard";
 var TOGGLE_EXTENSION_COMMAND = "satyaA11yLinter.toggleEnabled";
 var DASHBOARD_UPDATE_NOTIFICATION = "satyaA11yLinter/updateDashboard";
+var REGENERATE_FIX_COMMAND = "satyaA11yLinter.runOllamaFix";
 var CLIENT_LOG_PREFIX = "[LSPClient]";
 var client;
 var isExtensionEnabled = true;
@@ -18577,6 +18585,20 @@ function registerCommands(context) {
     }
   );
   context.subscriptions.push(dashboardCommand);
+  const regenerateCommand = vscode.commands.registerCommand(
+    REGENERATE_FIX_COMMAND,
+    async (args) => {
+      if (!client) {
+        vscode.window.showErrorMessage("Satya A11y Linter is not active.");
+        return;
+      }
+      return client.sendRequest("workspace/executeCommand", {
+        command: REGENERATE_FIX_COMMAND,
+        arguments: [args]
+      });
+    }
+  );
+  context.subscriptions.push(regenerateCommand);
 }
 async function deactivate() {
   console.log(`${CLIENT_LOG_PREFIX} \u{1F53B} Deactivating Satya A11y Linter...`);

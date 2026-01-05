@@ -168,7 +168,7 @@ class DashboardPanel {
      * @returns {string}
      */
     _getWebviewTemplate(webview) {
-        const dashboardPath = vscode.Uri.joinPath(this._extensionUri, 'client', 'out', 'dashboard.html');
+        const dashboardPath = vscode.Uri.joinPath(this._extensionUri, 'client', 'out', 'templates', 'dashboard.html');
 
 
         if (!fs.existsSync(dashboardPath.fsPath)) {

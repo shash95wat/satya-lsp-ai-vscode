@@ -27,21 +27,24 @@ const path = require("path");
     });
 
     // 🧩 Copy dashboard and widget files
+    // 🧩 Copy dashboard and widget templates
     const staticFiles = [
-      "src/dashboard.html",
-      "src/inlineWidget.html",
-      "src/dashboardPanel.js",
-      "src/widgetManager.js"
+      { src: "src/templates/dashboard.html", dest: "templates/dashboard.html" },
+      { src: "src/templates/inlineWidget.html", dest: "templates/inlineWidget.html" }
     ];
 
     for (const file of staticFiles) {
-      const src = path.resolve(__dirname, file);
-      const dest = path.resolve(outDir, path.basename(file));
-      if (await fs.pathExists(src)) {
-        await fs.copy(src, dest);
-        console.log(`✅ Copied ${path.basename(file)} successfully.`);
+      const srcPath = path.resolve(__dirname, file.src);
+      const destPath = path.resolve(outDir, file.dest);
+
+      // Ensure dest dir exists
+      await fs.ensureDir(path.dirname(destPath));
+
+      if (await fs.pathExists(srcPath)) {
+        await fs.copy(srcPath, destPath);
+        console.log(`✅ Copied ${path.basename(file.src)} to ${file.dest}`);
       } else {
-        console.warn(`⚠️ Missing: ${file}`);
+        console.warn(`⚠️ Missing: ${file.src}`);
       }
     }
 
